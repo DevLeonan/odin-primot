@@ -267,6 +267,15 @@ local function estado()
 end
 Pala.estadoRemoto = estado
 -- carrega de novo sem perigo: so em PZ ou fora de luta. sair = pode largar a hunt para isso e voltar para a mesma
+-- a nave esta em PvP, indo ajudar ou cacando player: carregar agora deixa o char uns segundos sem reagir, e a chegada da hunt e PZ, ou seja,
+-- ele carregava bem na hora em que a briga comecava. Espera acabar; se for uma caca que nao acaba, no maximo 20 min
+local function naveOcupada()
+  if Pala.pvpAtivo() or Pala.revidando() or cfg.caca ~= nil then return true end
+  local L = Pala.naveMC() and Pala.naveLider()
+  if L and (L.pvp or L.soc or type(L.caca) == "table") then return true end
+  for _, s in ipairs(Pala.naveEstados()) do if s.pvp then return true end end
+  return false
+end
 function Pala.recarregarSeguro(sair)
   local pediu, saiu = now, false
   local function esperar()
@@ -274,6 +283,7 @@ function Pala.recarregarSeguro(sair)
     local treino = t and t:getName():lower():find("training") -- no treino nao ha perigo
     -- no meio de uma viagem so recarrega em PZ, e guarda a viagem para continuar depois
     local viagem = Pala.viagem()
+    if now - pediu < 1200000 and naveOcupada() then return schedule(1000, esperar) end
     if isInPz() or treino or (not viagem and not isInFight() and hppercent() > 80) then
       cfg.retomar = viagem and { t = os.time(), depois = viagem } or nil
       saveConfig()
