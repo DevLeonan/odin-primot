@@ -50,6 +50,7 @@ function Pala.pararCave(motivo)
   Pala.naoIrTemplo()
   if Pala.medindo() then Pala.medirParar("parada por voce") end
   if Pala.explorando() then Pala.explorarParar("parada por voce") end
+  if Pala.bossando() then Pala.bossParar("parada por voce") end
   if type(cfg.caca) == "table" and Pala.pararCaca then cfg.caca.tinha = false -- tambem na espera: senao ela voltava sozinha 20 s depois
     Pala.pararCaca("parada por voce") end
   cfg.querCacar, cfg.retomar = false, nil
@@ -145,6 +146,7 @@ macro(500, function()
   elseif tarefa.depois == "cave" then
     tarefa = nil
     Pala.iniciarIda("piloto")
+  elseif tarefa.depois == "boss" then tarefa = nil -- boss.lua continua daqui
   elseif tarefa.depois == "caca" then tarefa = nil -- cacar.lua decide para onde ir
   else
     cfg.querCacar = false
@@ -161,7 +163,7 @@ schedule(3000, function()
   cfg.retomar = nil
   -- mandaram cacar e o CaveBot carregou desligado: a viagem foi cortada no meio
   if type(r) ~= "table" and cfg.querCacar and CaveBot.isOff() and cfg.rotas[selecionada()] then r = { t = os.time(), depois = "cave" } end
-  if type(r) ~= "table" or os.time() - r.t > 90 or not cfg.afk or Pala.naveMC() or Pala.cacando() or Pala.medindo() or hppercent() <= 0 then return end
+  if type(r) ~= "table" or os.time() - r.t > 90 or not cfg.afk or Pala.naveMC() or Pala.cacando() or Pala.medindo() or Pala.bossando() or hppercent() <= 0 then return end -- boss.lua retoma a rodada dele
   Pala.arquivo("piloto.txt", "recarregou no meio da viagem: continuando")
   if r.depois == "cave" and Pala.noTemplo() then Pala.iniciarIda("retomando") else Pala.voltarTemplo("retomando a viagem", r.depois) end
 end)
@@ -321,7 +323,7 @@ local caveAntes, offDesde, tentativa, ultimaKill, killsAntes = nil, nil, 0, now,
 macro(1000, function()
   if Pala.naveMC() then caveAntes, offDesde = nil, nil return end -- na nave quem manda e o lider
   local ligado = CaveBot.isOn()
-  local ocupado = tarefa ~= nil or Pala.indo() or Pala.medindo() or Pala.explorando() or Pala.cacaAtiva()
+  local ocupado = tarefa ~= nil or Pala.indo() or Pala.medindo() or Pala.explorando() or Pala.cacaAtiva() or Pala.bossando()
   if ligado and cfg.afk then cfg.querCacar = true end
   if caveAntes and not ligado and not ocupado and hppercent() > 0 and not modules.game_playerdeath.deathWindow then
     cfg.querCacar = false -- foi voce que desligou

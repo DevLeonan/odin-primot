@@ -331,6 +331,7 @@ macro(300, function()
     end
     chamado.hunt = Pala.huntAqui() or storage._configs.cavebot_configs.selected
   end
+  if Pala.bossando() and not Pala.bossLargar("ajudar " .. chamado.de) then return end -- termina o boss que esta fazendo e vai
   if Pala.medindo() then Pala.medirParar("indo ajudar") end
   if not Pala.cacarReforco(chamado.pk, chamado.hunt) then return end
   if tinhaCaca then cfg.caca.volta, cfg.caca.tinha = tinhaCaca.volta, tinhaCaca.tinha end -- larguei uma caca sua por isto: a hunt de casa continua a mesma

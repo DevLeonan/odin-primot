@@ -428,7 +428,7 @@ local function publicar()
   seq, publicado = seq + 1, now
   local t = Pala.alvoMarcado() or g_game.getAttackingCreature()
   local p = pos()
-  escrever(arqDe(EU), { ret = Pala.reforcoSai(EU) or nil, vaga = vaga and vaga.q or nil, mudo = Pala.caladoPeloServidor() or nil, seq = seq, nome = EU, pos = copia(p), hp = hppercent(), mp = manapercent(), lvl = lvl(), voc = cfg.voc, pz = isInPz(), luta = isInFight(), volta = Pala.voltando() or nil, am = cfg.amigos or nil, semBless = Pala.semBless, loot = souLider() and cfg.lootHunt and { hunt = cfg.lootHunt, itens = cfg.lootLista or {} } or nil, folego = hp() + (Pala.voc().mago and hasManaShield() and mana() or 0), mortes = Pala.naveMortes, lim = Pala.limiteLista(), mb = Pala.morteBicho(),
+  escrever(arqDe(EU), { ret = Pala.reforcoSai(EU) or nil, vaga = vaga and vaga.q or nil, mudo = Pala.caladoPeloServidor() or nil, seq = seq, nome = EU, pos = copia(p), hp = hppercent(), mp = manapercent(), lvl = lvl(), voc = cfg.voc, pz = isInPz(), luta = isInFight(), volta = Pala.voltando() or nil, am = cfg.amigos or nil, semBless = Pala.semBless, loot = souLider() and cfg.lootHunt and { hunt = cfg.lootHunt, itens = cfg.lootLista or {} } or nil, folego = hp() + (Pala.voc().mago and hasManaShield() and mana() or 0), mortes = Pala.naveMortes, lim = Pala.limiteLista(), mb = Pala.morteBicho(), boss = Pala.bossEstado(),
     ras = souLider() and rastro or nil, vai = souLider() and cfg.huntJeito == "correndo" and CaveBot.isOn() and Pala.destinoPasso() or nil, gs = math.floor(Pala.goldSessao()), alvo = t and { id = t:getId(), nome = t:getName(), player = t:isPlayer() } or nil, trans = trans, sit = situacao, soc = Pala.socorroEstado(), rv = cfg.revide or nil, pvp = Pala.pvpAtivo(), pk = Pala.meuPk and Pala.meuPk() or nil, foco = Pala.focoPk and Pala.focoPk() or nil, pkV = Pala.pkVisto and Pala.pkVisto() or nil, escudo = player:getShield(), fuga = Pala.alvoFugindo() or nil, cz = cfg.cercoPvp or nil, caca = Pala.cacaEstado(), lt = Pala.lutaEstado and Pala.lutaEstado() or nil, stam = (Pala.staminaFalhou or -1) < now and stamina() or nil, stp = Pala.staminaEstoque and Pala.staminaEstoque() or nil, stlim = Pala.staminaLimite and Pala.staminaLimite() or nil, naoPk = Pala.naoPk and Pala.naoPk() or nil, cerco = Pala.cercoEstado and Pala.cercoEstado() or nil,
     cave = CaveBot.isOn() and storage._configs.cavebot_configs.selected or nil })
 end
@@ -1092,6 +1092,14 @@ macro(50, function()
     end
   end
   if not Pala.naveMC() or hppercent() <= 0 then return end
+  local boss = Pala.bossSegura()
+  if boss then
+    situacao = boss
+    if g_game.isFollowing() then g_game.cancelFollow() end
+    if CaveBot.isOn() then CaveBot.setOff() end
+    if not Pala.bossando() and TargetBot.isOn() then TargetBot.setOff() end
+    return
+  end
   if Pala.indo() then return end
   if #Pala.teclasDeAndar() > 0 then maoAte = now + 1500 end -- voce pegou este char na mao: solta enquanto anda
   if now < maoAte then

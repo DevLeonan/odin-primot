@@ -299,7 +299,7 @@ end)
 
 -- longe do templo: alguem pediu e la ninguem pode pagar. O mais rico vai (na nave, vai a nave inteira)
 local function levar(id, para)
-  if CaveBot.isOff() and not Pala.naveMC() and not Pala.voltando() and not Pala.indo() and not Pala.medindo() and not Pala.revidando() and not Pala.emPvp and not isInFight() and not Pala.usando(30000) then -- parado em outro lugar: vai la e volta a ficar parado
+  if CaveBot.isOff() and not Pala.bossando() and not Pala.naveMC() and not Pala.voltando() and not Pala.indo() and not Pala.medindo() and not Pala.revidando() and not Pala.emPvp and not isInFight() and not Pala.usando(30000) then -- parado em outro lugar: vai la e volta a ficar parado
     levando = id
     return Pala.irTemplo()
   end

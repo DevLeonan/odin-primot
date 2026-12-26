@@ -270,11 +270,122 @@ Pala.estadoRemoto = estado
 -- a nave esta em PvP, indo ajudar ou cacando player: carregar agora deixa o char uns segundos sem reagir, e a chegada da hunt e PZ, ou seja,
 -- ele carregava bem na hora em que a briga comecava. Espera acabar; se for uma caca que nao acaba, no maximo 20 min
 local function naveOcupada()
-  if Pala.pvpAtivo() or Pala.revidando() or cfg.caca ~= nil then return true end
+  if Pala.pvpAtivo() or Pala.revidando() or cfg.caca ~= nil or Pala.bossSala() then return true end
   local L = Pala.naveMC() and Pala.naveLider()
   if L and (L.pvp or L.soc or type(L.caca) == "table") then return true end
   for _, s in ipairs(Pala.naveEstados()) do if s.pvp then return true end end
   return false
+end
+-- para mapear lugar novo: entra num portal, anota onde caiu e o que ha em volta. Fora de PZ ou apanhando, volta ao templo na hora
+local function anotarLugar(arq, extra)
+  local p, itens = pos(), {}
+  for x = -9, 9 do for y = -7, 7 do
+    local q = { x = p.x + x, y = p.y + y, z = p.z }
+    local tile = g_map.getTile(q)
+    if tile then for _, t in ipairs(tile:getItems()) do table.insert(itens, t:getId() .. "@" .. chave(q)) end end
+  end end
+  local bichos = {}
+  for _, c in ipairs(getSpectators(false)) do
+    if not c:isLocalPlayer() then table.insert(bichos, (c:isPlayer() and "P " or c:isNpc() and "N " or "M ") .. c:getName() .. "@" .. chave(c:getPosition()) .. " " .. c:getHealthPercent()) end
+  end
+  local d = { pos = p, pz = isInPz(), hp = hppercent(), lvl = lvl(), hora = os.date("%H:%M:%S"), itens = itens, bichos = bichos, textos = textos, portais = portaisPerto(9) }
+  d.mapa = {} -- desenho do que ja foi visto: cor do minimapa e se da para pisar
+  for y = -45, 45 do
+    local l = {}
+    for x = -60, 60 do local q = { x = p.x + x, y = p.y + y, z = p.z } local cor = g_map.getMinimapColor(q) l[#l + 1] = cor == 0 and "??" or string.format("%02x", cor) end
+    d.mapa[#d.mapa + 1] = table.concat(l)
+  end
+  for k, v in pairs(extra or {}) do d[k] = v end
+  gravar(arq, d)
+  return d
+end
+-- fica dentro da sala do boss e anota tudo, segundo a segundo
+local diario
+onTextMessage(function(_, t) if diario then table.insert(diario, os.date("%H:%M:%S") .. " T " .. t:gsub("\n", " ")) end end)
+onTalk(function(n, l, m, t) if diario then table.insert(diario, os.date("%H:%M:%S") .. " F" .. tostring(m) .. " " .. tostring(n) .. ": " .. tostring(t)) end end)
+local function vigiarLuta(seg)
+  local fim = now + seg * 1000
+  local function linha(t) table.insert(diario, os.date("%H:%M:%S") .. " " .. t) end
+  local n = 0
+  local function ver()
+    if not diario then return end
+    n = n + 1
+    local l = {}
+    for _, c in ipairs(getSpectators(true)) do
+      if not c:isLocalPlayer() then local q = c:getPosition() table.insert(l, (c:isPlayer() and "P " or c:isNpc() and "N " or "M ") .. c:getName() .. " " .. c:getHealthPercent() .. "% " .. chave(q)) end
+    end
+    local alvo = g_game.getAttackingCreature()
+    linha(chave(pos()) .. (isInPz() and " PZ" or "") .. " hp" .. hppercent() .. "/" .. player:getMaxHealth() .. " mp" .. manapercent() .. " alvo " .. (alvo and alvo:getName() or "-") .. " tb" .. tostring(TargetBot.isOn()) .. " | " .. table.concat(l, "; "))
+    if n % 5 == 0 then g_resources.writeFileContents(DIR .. "/luta.txt", table.concat(diario, "\n") .. "\n") end
+    if now > fim or hppercent() <= 0 or isInPz() and n > 5 then
+      linha(hppercent() <= 0 and "MORRI" or "FIM")
+      g_resources.writeFileContents(DIR .. "/luta.txt", table.concat(diario, "\n") .. "\n")
+      diario = nil
+      anotarLugar("depois.json")
+      return
+    end
+    schedule(1000, ver)
+  end
+  ver()
+end
+local function abrirCorpo() -- abre os corpos em volta e guarda tudo na backpack
+  local p, n = pos(), 0
+  diario = diario or {}
+  for x = -3, 3 do for y = -3, 3 do
+    local tile = g_map.getTile({ x = p.x + x, y = p.y + y, z = p.z })
+    local t = tile and tile:getTopUseThing()
+    if t and t:isItem() and t:isContainer() and not t:isPickupable() then
+      n = n + 1
+      schedule(n * 1500 - 1400, function() table.insert(diario, "abrindo " .. t:getId() .. "@" .. chave(tile:getPosition())) g_game.open(t, nil) end)
+    end
+  end end
+  for i = 1, 14 do schedule(800 + i * 500, function()
+    for _, c in pairs(getContainers()) do
+      local item = c:getContainerItem()
+      if item and not item:isPickupable() then
+        local l = {}
+        for _, it in ipairs(c:getItems()) do table.insert(l, it:getId() .. "x" .. it:getCount()) end
+        if #l > 0 then
+          table.insert(diario, "corpo " .. c:getName() .. ": " .. table.concat(l, ", "))
+          for _, b in pairs(getContainers()) do
+            local bi = b:getContainerItem()
+            if bi and bi:isPickupable() and b:getItemsCount() < b:getCapacity() then g_game.move(c:getItems()[1], b:getSlotPosition(b:getItemsCount()), c:getItems()[1]:getCount()) break end
+          end
+        end
+      end
+    end
+  end) end
+  schedule(8500, function() table.insert(diario, "corpos: " .. n) g_resources.writeFileContents(DIR .. "/luta.txt", table.concat(diario, "\n") .. "\n") anotarLugar("depois.json") diario = nil end)
+end
+local function provar(o)
+  CaveBot.setOff()
+  textos = {}
+  local ini, fim, ult = pos(), now + 25000, 0
+  if o.fica then diario = {} end
+  local alvo, de = { x = o.x, y = o.y, z = o.z }, { x = o.dx, y = o.dy, z = o.z }
+  local function passo()
+    local p = pos()
+    if hppercent() <= 0 then return log("provar: morri") end
+    if p.z ~= o.z or math.abs(p.x - o.x) > 40 or math.abs(p.y - o.y) > 25 then -- entrou
+      log("provar " .. chave(alvo) .. " -> " .. chave(p) .. (isInPz() and " PZ" or " SEM PZ"))
+      if o.fica then TargetBot.setOn() vigiarLuta(o.fica) end
+      local n = 0
+      local function ver()
+        n = n + 1
+        local d = anotarLugar("provar.json", { portal = alvo })
+        if not o.fica and (not d.pz or d.hp < 70) then Pala.irTemplo() end
+        if n < 4 then schedule(700, ver) end
+      end
+      return ver()
+    end
+    if now > fim then anotarLugar("provar.json", { portal = alvo, falhou = true }) diario = nil return log("provar: nao entrei em " .. chave(alvo) .. ": " .. table.concat(textos, " | ")) end
+    if now - ult > 700 and not player:isWalking() then
+      ult = now
+      if chave(p) == chave(de) then g_game.walk(o.dir) else autoWalk(de, 60, { ignoreNonPathable = true, precision = 0, ignoreCreatures = true, allowUnseen = true }) end
+    end
+    schedule(100, passo)
+  end
+  passo()
 end
 function Pala.recarregarSeguro(sair)
   local pediu, saiu = now, false
@@ -422,6 +533,12 @@ macro(1000, function()
     if Pala.naveMC() then return log("na nave: quem decide a hunt e o lider") end
     if o.cave then CaveBot.setCurrentProfile(o.cave) CaveBot.setOff() end
     Pala.iniciarIda("ordem", true)
+  elseif o.acao == "provar" then provar(o)
+  elseif o.acao == "boss" and Pala.bossAgora then Pala.bossAgora()
+  elseif o.acao == "bossRefazer" and Pala.bossRefazer then Pala.bossRefazer()
+  elseif o.acao == "corpo" then abrirCorpo()
+  elseif o.acao == "lugar" then anotarLugar("provar.json")
+  elseif o.acao == "andar" then CaveBot.setOff() autoWalk({ x = o.x, y = o.y, z = o.z }, 120, { ignoreNonPathable = true, precision = o.p or 0, ignoreCreatures = true, allowUnseen = true })
   elseif o.acao == "olhar" then -- lista o que ha no chao em volta e pergunta ao servidor o que e cada alavanca/placa
     local l, alvos = {}, {}
     local p = pos()

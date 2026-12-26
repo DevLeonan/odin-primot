@@ -81,7 +81,7 @@ local files = {
   "vBot/spy_level", "vBot/supplies", "vBot/npc_talk",
   "vBot/playerlist", "vBot/new_healer", "vBot/auto_follow",
   "vBot/visual_alive", "vBot/combo_leader", "vBot/cavebot_control_panel",
-  "odin/stamina", "odin/aliados", "odin/amigos", "odin/revide", "odin/contas", "odin/rivais", "odin/placar", "odin/seta", "odin/cacar", "odin/cerco", "odin/reforco", "odin/ritmo", "odin/tasks", "odin/party", "odin/socorro",
+  "odin/stamina", "odin/aliados", "odin/amigos", "odin/revide", "odin/contas", "odin/rivais", "odin/placar", "odin/seta", "odin/cacar", "odin/cerco", "odin/reforco", "odin/ritmo", "odin/tasks", "odin/party", "odin/socorro", "odin/boss",
   -- precisa ser o ultimo: coloca a trava do castle em todos os macros
   "odin/painel", "odin/cartoes", "odin/menu", "odin/client", "odin/cenas", "odin/castle",
   -- por fim, arruma as abas
@@ -90,9 +90,9 @@ local files = {
 -- CAIXA-PRETA: se o client fechar sozinho, chars/<Char>/abrindo.txt mostra em que parte ele estava. Aberto ha 30 s = "ok".
 -- MODO SEGURO: fechou no meio de uma parte visual, ou 3 vezes logo depois de abrir: abre sem o visual (cura, ataque, hunt e PvP continuam).
 -- Vale ate a proxima versao do ODIN, ou ate apagar o abrindo.txt
-local VERSAO = "26-12-e"
+local VERSAO = "26-12-h"
 OdinVersao = VERSAO
-OdinN = 3 -- sobe 1 a cada versao publicada: atualizar.lua compara por aqui
+OdinN = 6 -- sobe 1 a cada versao publicada: atualizar.lua compara por aqui
 local MARCA = OdinPasta .. "/abrindo.txt"
 local VISUAL = { ["odin/client"] = true, ["odin/cenas"] = true, ["odin/placar"] = true, ["odin/seta"] = true, ["vBot/visual_alive"] = true }
 local fase, vezes, pulos = "ok", 0, {}

@@ -382,7 +382,7 @@ macro(300, function()
   local a = atual()
   if a ~= vista then
     vista = a
-    if a ~= Pala.caveMinha and not Pala.medindo() and not Pala.explorando() then
+    if a ~= Pala.caveMinha and not Pala.medindo() and not Pala.explorando() and not Pala.bossando() then
       Pala.caveMinha, cfg.insistir = a, a
       if cfg.autoCave then cfg.autoCave = false Pala.refresh("autoCave") end
       Pala.arquivo("piloto.txt", "voce escolheu a hunt " .. tostring(a))
@@ -519,7 +519,7 @@ end)
 local vivoAntes = hppercent() > 0
 macro(250, function()
   local vivo = hppercent() > 0
-  if vivoAntes and not vivo and not (Pala.quemMeMatou and Pala.quemMeMatou()) then
+  if vivoAntes and not vivo and not Pala.bossando() and not (Pala.quemMeMatou and Pala.quemMeMatou()) then
     local u = type(cfg.morteBicho) == "table" and cfg.morteBicho or nil
     if not u or os.time() - (tonumber(u.t) or 0) > 12 then local L = Pala.naveMC() and Pala.naveLider() cfg.morteBicho = { h = Pala.huntAqui() or L and L.cave or CaveBot.isOn() and atual() or nil, t = os.time() } saveConfig() end
   end

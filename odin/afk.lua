@@ -491,7 +491,7 @@ macro(500, function()
     if gravando then pararGravacao() end
     local pkNaHunt = pk ~= nil and Pala.huntAqui() ~= nil -- brigando na mao tambem conta
     if (CaveBot.isOn() or estado or pkNaHunt) and not Pala.medindo() then Pala.huntMatou(pk) end
-    if not cfg.afk or Pala.medindo() or Pala.explorando() then return end
+    if not cfg.afk or Pala.medindo() or Pala.explorando() or Pala.bossando() then return end
     local recentes = {}
     for _, t in ipairs(type(cfg.afkMortes) == "table" and cfg.afkMortes or {}) do
       if os.time() - t < 3600 then table.insert(recentes, t) end

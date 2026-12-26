@@ -205,6 +205,7 @@ local function comecar(nome, teste)
   if Pala.meuChar(nome) and not teste then return Pala.aviso("Esse char e seu.") end
   if Pala.protegido(nome) and not teste then return Pala.aviso(nome .. " e seu aliado. Tire ele da lista antes de cacar.", "perigo") end
   if Pala.medindo() then Pala.medirParar("fui cacar player") end
+  if Pala.bossando() then Pala.bossParar("fui cacar player") end
   cfg.caca = { teste = teste, nome = nome, ate = os.time() + cfg.cacaMin * 60, tinha = Pala.cacando() or cfg.querCacar == true, volta = storage._configs.cavebot_configs.selected }
   cfg.cacaNome = nome
   if Pala.ignorado(nome) then Pala.voltarABater(nome) end

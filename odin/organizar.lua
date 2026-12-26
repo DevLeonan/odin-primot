@@ -73,6 +73,7 @@ local ABAS = {
       { "s:autoCave", "Melhor hunt sozinho" }, { "p:focoHunt" }, { "b:TESTAR HUNTS NOVAS" }, { "s:testarHunts", "Testar conforme o level" }, { "r:1" }, { "x:Melhores hunts" },
     } },
     { "Modo task", { { "x:Modo task" } } },
+    { "Bosses", { { "x:Bosses" } } },
     { "Modo AFK", {
       { "s:afk", "Ir e voltar sozinho", sub = { "s:afkSemBless" } },
       { "k:limiteMortes" }, { "k:limitePausa" }, { "s:vigia", "Destravar sozinho" },
