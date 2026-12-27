@@ -70,7 +70,7 @@ local files = {
   -- scripts novos
   "odin/nucleo", "odin/passos", "odin/vocacoes", "odin/tema", "odin/estilo", "odin/efeitos", "odin/inicio",
   "odin/cura", "odin/ataque", "odin/corrida", "odin/equipamento",
-  "odin/bps", "odin/mochila", "odin/utilidades", "odin/reset", "odin/relatorio", "odin/limite",
+  "odin/bps", "odin/mochila", "odin/utilidades", "odin/bless", "odin/reset", "odin/relatorio", "odin/limite",
   "odin/afk", "odin/hunts", "odin/piloto", "odin/pvp", "odin/ring", "odin/rede", "odin/nave", "odin/loot", "odin/explorar", "odin/atualizar", "odin/medir",
   -- modulos originais do primot-bot
   "vBot/main", "vBot/items",
@@ -90,9 +90,9 @@ local files = {
 -- CAIXA-PRETA: se o client fechar sozinho, chars/<Char>/abrindo.txt mostra em que parte ele estava. Aberto ha 30 s = "ok".
 -- MODO SEGURO: fechou no meio de uma parte visual, ou 3 vezes logo depois de abrir: abre sem o visual (cura, ataque, hunt e PvP continuam).
 -- Vale ate a proxima versao do ODIN, ou ate apagar o abrindo.txt
-local VERSAO = "27-12-d"
+local VERSAO = "27-12-e"
 OdinVersao = VERSAO
-OdinN = 12 -- sobe 1 a cada versao publicada: atualizar.lua compara por aqui
+OdinN = 13 -- sobe 1 a cada versao publicada: atualizar.lua compara por aqui
 local MARCA = OdinPasta .. "/abrindo.txt"
 local VISUAL = { ["odin/client"] = true, ["odin/cenas"] = true, ["odin/placar"] = true, ["odin/seta"] = true, ["vBot/visual_alive"] = true }
 local fase, vezes, pulos = "ok", 0, {}

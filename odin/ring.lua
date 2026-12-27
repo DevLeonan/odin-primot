@@ -6,8 +6,8 @@
 -- tira so com HP >= c%, mana <= d% (hora de recuperar mana) e a vida aguentando k vezes o maior golpe dos ultimos 8 s
 -- poe de volta com HP <= a%, ou mana >= b%, ou se veio golpe grande. Sem anel na BP, ou se o servidor recusar a troca, o utamo volta a valer
 Pala.ERING = {
-  EK = { a = 40, b = 30, c = 80, d = 20 },
-  RP = { a = 75, b = 10, c = 88, d = 3 },
+  EK = { a = 70, b = 30, c = 85, d = 15 },
+  RP = { a = 80, b = 10, c = 90, d = 3 },
   ED = { mago = true, a = 85, b = 50, c = 97, d = 30, k = 1.7 },
   MS = { mago = true, a = 85, b = 50, c = 97, d = 30, k = 1.7 },
 }
@@ -20,6 +20,8 @@ if cfg.eRingHunt == nil then cfg.eRingHunt = false end -- tambem contra bicho
 
 local voo = nil -- pedido no ar: { quer, t, n = tentativas }
 local posEm, tirouEm, lutaEm, avisoEm, esperaAte = -1e9, -1e9, -1e9, -1e9, 0
+local anotei = -1e9
+if not cfg.eRingV2 then cfg.eRingV2, cfg.eRingHunt = true, true end -- pedido: trocar em todos, e ver acontecer tambem em hunt e boss
 local media, estado, inicio, soltei = 1, "", -1e9, false
 
 local function noDedo() local i = getInventoryItem(SlotFinger) return i and i:getId() or 0 end
@@ -100,6 +102,10 @@ function Pala.ringTick()
   if voo then
     if tem == voo.quer then -- chegou
       media = media * 0.7 + voo.n * 0.3
+      if now - anotei > 1500 then -- prova de que trocou: com que vida e mana, e em quanto tempo
+        anotei = now
+        Pala.arquivo("ring.txt", (tem and "PUS" or "TIREI") .. " em " .. now - voo.t .. " ms (" .. voo.n .. " pedido) hp " .. hppercent() .. " mp " .. manapercent() .. (Pala.emPvp and " PvP" or " bicho"))
+      end
       if tem then posEm, cfg.eRingMeu = now, true else
         tirouEm, cfg.eRingMeu = now, false
         if noDedo() ~= 0 then cfg.eRingAntes = nil end
@@ -153,6 +159,7 @@ macro(50, Pala.ringTick)
 
 -- anel no fim da carga: so avisa com tempo de comprar
 local avisoFalta, procuro = -1e9, false
+schedule(20000, function() if cfg.eRing then Pala.arquivo("ring.txt", "carregou: " .. itemAmount(GUARDADO) .. " energy ring nas BPs abertas") end end)
 macro(5000, function()
   if not cfg.eRing or Pala.eRingNoDedo() or findItem(GUARDADO) or now - avisoFalta < 1800000 then return end
   procuro = true
@@ -174,7 +181,7 @@ end)
 Pala.usarAba("PVP")
 Pala.titulo("Energy Ring", true)
 Pala.switch("eRing", "Energy Ring", "Um clique: na briga com player poe e tira o anel na melhor porcentagem da sua vocacao. Druid e Sorcerer: entra no lugar do utamo e sai quando da para recuperar mana. Acabou a briga, volta o anel de antes")
-Pala.switch("eRingHunt", "Energy Ring na hunt", "Usa tambem contra bicho. Gasta o anel")
+Pala.switch("eRingHunt", "Energy Ring na hunt", "Ligado: troca tambem contra bicho e boss, nao so contra player. Cada anel dura 10 min no dedo")
 local quadro = Pala.texto("", "#a9a9b5")
 macro(300, function()
   local t = cfg.eRing and estado or ""

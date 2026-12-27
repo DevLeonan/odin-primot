@@ -152,6 +152,8 @@ function Pala.zerarRecargas()
   spellReady, groupReady, groupStart, refused, last = {}, {}, {}, {}, nil
 end
 
+-- o servidor recusou a runa: ela nao gastou a vez, entao a vez volta
+function Pala.runaDevolve(ms) runaLivreEm, depoisDaRuna, groupReady[1] = now + ms, now + ms, now + ms end
 function Pala.grupoUsou(g, ms) groupReady[g], groupStart[g] = now + ms + (g == 1 and cfg.runaFolga or 0), now if g == 1 then Pala.travaRuna(ms) depoisDaRuna = now + ms + cfg.runaFolga end end
 -- runas dividem o cooldown do grupo de ataque
 function Pala.useRune(id, target, cd)
@@ -263,6 +265,7 @@ function Pala.bossSegura() end
 function Pala.bossEstado() end
 function Pala.bossLargar() return true end
 function Pala.bossParar() end
+function Pala.bossAntesDeSair() return false end
 function Pala.bossTexto() return "" end
 function Pala.morteBicho() end
 function Pala.taskPeso() return 0 end
@@ -298,12 +301,15 @@ function Pala.esperandoGold() return false end
 -- resposta do servidor ao !bless: "ok", "sem" (falta gold) ou nil (nao e resposta). Olhar um player chamado "Dinheiro" ja foi lido como falta de gold
 function Pala.lerBless(t)
   t = tostring(t):lower()
-  if t:find("^you see") or t:find("^loot") or t:find("autoloot") or t:find("sem bless") then return end
+  if t:find("^you see") or t:find("^loot") or t:find("autoloot") or t:find("sem bless") or t:find("blessed shield") then return end -- o escudo no !autoloot ("ja tem blessed shield") contava como bless confirmada
   local function tem(l) for _, x in ipairs(l) do if t:find(x, 1, true) then return true end end return false end
   local nega = tem({ "suficiente", "insuf", "enough", "n't", "not have", "cannot", "nao ", "n\227o ", "precisa", "need", "falta" })
   if nega and tem({ "dinheiro", "money", "gold", "saldo", "coin", "cash" }) then return "sem" end
   if tem({ "bless", "aben", "benc", "ben\231" }) and tem({ "comprou", "bought", "possui", "ja tem", "j\225 tem", "already", "recebeu", "received", "agora tem" }) then return "ok" end
 end
+function Pala.blessOk() return true end
+function Pala.blessEstado() return true end
+function Pala.pedirBless() end
 function Pala.faltouGold() return false end -- pede aos outros chars; true = esperando
 function Pala.doandoGold() return false end
 function Pala.cercoQuer() return false end

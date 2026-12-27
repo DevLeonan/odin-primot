@@ -341,7 +341,7 @@ macro(50, function()
   if (cfg.paraEquipe or Pala.semParede()) and Pala.souAtacante() and runas().pa > 0 and not lento() and getDistanceBetween(pos(), p) <= 7 then
     -- ele se cura e volta a correr: fugindo, joga de novo assim que a recarga deixa
     local folga = (cfg.pvpChutar or fugindo or getDistanceBetween(pos(), p) >= 3) and 1100 or 2500
-    local vez = now - paraEm > folga
+    local vez = now - paraEm > folga and now - (Pala.vagaNegada or -1e9) > 3000 -- sem vaga o paralyze tambem e recusado, e gastava 2 s de cada vez. O ataque, que nao custa nada, testa antes
     for _, v in pairs(vistos) do if now - v.pEm < folga - 300 then vez = false end end
     for _, s in ipairs(lista) do -- dois com a runa: na abertura joga o primeiro da lista
       if s.cerco.r and (s.cerco.r.pa or 0) > 0 and s.nome < player:getName() and now - cerco.desde < 2000 then vez = false end
@@ -684,7 +684,7 @@ onTextMessage(function(_, text)
   -- a runa foi pedida ("Using the last...") e recusada na mesma hora: segura as magias e tenta de novo ja, em vez de perder a vez
   if t:find("magic wall") or t:find("wild growth") or t:find("paraly") then ultima.pedida = now return end
   if t:find("multi client") then
-    if ultima.id == PARA and now - ultima.t < 400 then semPara = now + 1500 end -- quem nao pode atacar tambem nao pode paralisar
+    if ultima.id == PARA and now - ultima.t < 400 then semPara, paraEm = now + 700, -1e9 Pala.runaDevolve(200) end -- quem nao pode atacar tambem nao pode paralisar
     return
   end
   if not ultima.pedida or now - ultima.pedida > 260 or ultima.recusada then return end

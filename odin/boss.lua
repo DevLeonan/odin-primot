@@ -6,7 +6,7 @@ for k, v in pairs({ bossAuto = true, bossFuga = 25 }) do if cfg[k] == nil then c
 if type(cfg.boss) ~= "table" then cfg.boss = {} end
 local B = cfg.boss
 if B.v ~= 2 then B.v, cfg.bossFuga = 2, 25 end
-for _, k in ipairs({ "prox", "nao", "pede", "feito" }) do if type(B[k]) ~= "table" then B[k] = {} end end
+for _, k in ipairs({ "prox", "nao", "pede", "feito", "trava" }) do if type(B[k]) ~= "table" then B[k] = {} end end
 if B.run ~= nil and type(B.run) ~= "table" then B.run = nil end
 
 local TEMPLO, HUB = { x = 2045, y = 2045, z = 7 }, { x = 96, y = 184, z = 9 }
@@ -27,6 +27,9 @@ for _, l in ipairs({
   end
 end
 Pala.bossLista = LISTA
+-- o level que cada porta cobrou no jogo (27/12): ninguem mais precisa ir la para descobrir
+local PEDE = { Murcion = 700, Vemiath = 700, Zamrithar = 700, Ichgahal = 700, Massacre = 1000, Orshabaal = 1000, Lurokahn = 1000, Morgaroth = 1000,
+  Ferumbras = 1200, Bloodjaw = 1200, Ghazbaran = 1200, Gazharagoth = 1200, Bakragore = 1500, Morshabaal = 1500 }
 
 local function anota(t) Pala.arquivo("boss.txt", t) end
 local function perto(a, b) return a.z == b.z and math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) or 999 end
@@ -37,7 +40,8 @@ local function tempo(s) s = math.max(0, math.floor(s)) return s >= 3600 and stri
 
 -- ---------------------------------------------------------------- o que eu posso fazer
 local function serve(b) -- level que a porta pede, e boss que ja me venceu: so de novo 20 levels acima ou depois de 7 dias
-  if (tonumber(B.pede[b.nome]) or 0) > lvl() then return false end
+  if math.max(tonumber(B.pede[b.nome]) or 0, PEDE[b.nome] or 0) > lvl() then return false end
+  if (tonumber(B.trava[b.nome]) or 0) > hora() then return false end -- pede outra coisa (terminar todas as tasks): tento de novo amanha
   local f = B.nao[b.nome]
   if type(f) == "table" and lvl() < (tonumber(f.lvl) or 0) + 20 and hora() - (tonumber(f.t) or 0) < 604800 then return false end
   return true
@@ -140,12 +144,16 @@ end
 
 -- ---------------------------------------------------------------- a hora de ir
 local primeiroPronto
+if type(cfg.pvpVisto) ~= "number" then cfg.pvpVisto = 0 end -- brigou ou foi ajudar ha menos de 10 min: a nave nao se separa agora. Hora do relogio: morrer recarrega o bot e apagava isto
+macro(1000, function() if Pala.revidando() or Pala.pvpAtivo() or Pala.cacaAtiva() then cfg.pvpVisto = os.time() end end)
 local function ocupadoComOutra()
   return Pala.revidando() or Pala.pvpAtivo() or Pala.cacaAtiva() or type(cfg.caca) == "table" or Pala.medindo() or Pala.voltando() or Pala.indo() or Pala.comprandoStamina() or Pala.recarregando
     or Pala.explorando() or hppercent() <= 0
 end
-macro(3000, function()
-  if Pala.bossando() or not cfg.bossAuto or not cfg.afk or souMC() or CaveBot.isOff() or isInPz() or now - carregou < 60000 or ocupadoComOutra() then return end
+local function verificar(noTemplo)
+  if Pala.bossando() or not cfg.bossAuto or not cfg.afk or souMC() or os.time() - cfg.pvpVisto < 600 then return end
+  if noTemplo then if type(cfg.caca) == "table" or Pala.medindo() or Pala.recarregando or hppercent() <= 0 then return end
+  elseif CaveBot.isOff() or isInPz() or now - carregou < 60000 or ocupadoComOutra() then return end
   if B.parouEm and hora() - B.parouEm < 21600 then return end
   local resta, algum, todos = B.resta, false, true
   local function ver(n, tot, r)
@@ -161,8 +169,11 @@ macro(3000, function()
   if algum and todos or primeiroPronto and now - primeiroPronto > 2400000 or resta and now - pausou > 90000 then
     primeiroPronto = nil
     comecar(hora(), resta and "faltaram alguns" or "todos liberados")
+    return true
   end
-end)
+end
+macro(3000, function() verificar(false) end)
+function Pala.bossAntesDeSair() if verificar(true) ~= true then return false end cfg.afkVoltar = false saveConfig() return true end -- sem isto, relogar no meio dos bosses mandava para a hunt ao mesmo tempo -- ja estou no templo com a nave: faz agora, em vez de ir para a hunt e voltar em seguida
 function Pala.bossAgora() -- botao
   if Pala.bossando() then return Pala.bossParar("botao") end
   if souMC() then return Pala.aviso("Este char segue o lider. Use o botao no " .. tostring(Pala.liderNave()) .. ".") end
@@ -192,6 +203,7 @@ end)
 
 -- ---------------------------------------------------------------- o que o servidor responde
 local function numeros(t) local h, m, s = t:match("(%d+)%s*hora"), t:match("(%d+)%s*minuto"), t:match("(%d+)%s*segundo") return (tonumber(h) or 0) * 3600 + (tonumber(m) or 0) * 60 + (tonumber(s) or 0), h or m or s end
+local function recusa(l) return not l:find("sala") and (l:find("precis") or l:find("necess") or l:find("requer") or l:find("n[a\227]o pode")) and true or false end -- aviso solto do servidor nao conta
 onTextMessage(function(_, t)
   if not Pala.bossando() or type(t) ~= "string" or not alvo then return end
   local l = t:lower()
@@ -200,6 +212,11 @@ onTextMessage(function(_, t)
     if l:find("aguarde") and l:find("boss") then
       local s, ok = numeros(l)
       if ok then B.prox[alvo.nome] = hora() + s + 2 return end
+    end
+    if l:find("task") and l:find("boss") and recusa(l) then
+      B.trava[alvo.nome] = hora() + 86400
+      anota(alvo.nome .. " so abre com todas as tasks feitas: nao tento mais hoje")
+      return saveConfig()
     end
     if not l:find("advanced") and (l:find("level") or l:find("n[i\237]vel")) then
       local n = tonumber(l:match("level%D-(%d+)") or l:match("n[i\237]vel%D-(%d+)") or l:match("(%d+)"))
@@ -418,7 +435,7 @@ local function perdi(motivo) -- nao aguentei: paro aqui, e este boss so de novo 
 end
 
 -- ---------------------------------------------------------------- a rodada
-local janelaEm, apertou, hubDesde, blessEm, reuniu = nil, nil, nil, -1e9, now
+local janelaEm, apertou, hubDesde, reuniu = nil, nil, nil, now
 local function diz(t) texto = t end
 macro(200, function()
   local r = B.run
@@ -472,8 +489,7 @@ macro(200, function()
     if CaveBot.isOn() then CaveBot.setOff() end
     if TargetBot.isOn() then TargetBot.setOff() end
     if g_game.isFollowing and g_game.isFollowing() then g_game.cancelFollow() end
-    if now - blessEm > 60000 then blessEm = now say("!bless") reuniu = now return end
-    if now - blessEm < 1500 then return end
+    if not Pala.blessOk() then diz("BOSS: pegando bless") reuniu = now return end -- bless.lua pede ate o servidor confirmar
     -- lider: os MCs so se soltam aqui; espera eles chegarem, no maximo 1 min
     for _, s in ipairs(mcs()) do
       local x = s.boss
@@ -501,7 +517,9 @@ macro(200, function()
     if (hppercent() < 90 or manapercent() < minMana) and now - desde < 30000 then diz("BOSS: recuperando") return end
     local b, espera = proximo()
     if not b then
-      if espera and (hubDesde == nil or now - hubDesde < 180000) then hubDesde = hubDesde or now diz("BOSS: esperando a porta liberar") return end
+      local meu = false -- quem esta na sala que falta e um char meu: ele sai ja, vale esperar mais
+      for _, x in ipairs(Pala.naveEstados()) do if type(x.boss) == "table" and x.boss.sala then meu = true end end
+      if espera and (hubDesde == nil or now - hubDesde < (meu and 600000 or 180000)) then hubDesde = hubDesde or now diz("BOSS: esperando a porta liberar") return end
       hubDesde = nil
       return fimDaMinha(r.limite or "fiz todos os que eu podia")
     end
@@ -524,6 +542,8 @@ macro(200, function()
     if outrosEm()[alvo.nome] and perto(pos(), alvo.frente) > 0 then return mudar("escolher") end
     if now - desde > (textoEntrada ~= "" and 6000 or 14000) then
       ocupado[alvo.nome] = { ate = now + 30000, n = (ocupado[alvo.nome] and ocupado[alvo.nome].n or 0) + 1 }
+      -- recusa que nao e "tem gente na sala": esperar na porta nao adianta. Deixa para daqui a 12 h e segue
+      if recusa(textoEntrada:lower()) then B.trava[alvo.nome] = hora() + 43200 end
       anota("a porta de " .. alvo.nome .. " nao abriu: " .. (textoEntrada ~= "" and textoEntrada or "sem resposta"))
       return mudar("escolher")
     end
@@ -615,7 +635,7 @@ Pala.switch("bossAuto", "Fazer os bosses sozinho", "Quando os 12 h de espera aca
 Pala.slider("bossFuga", "Sair da sala com %d%% de vida", 0, 80)
 local info = Pala.texto("")
 Pala.botao("FAZER OS BOSSES AGORA", Pala.bossAgora)
-Pala.botao("TENTAR DE NOVO OS QUE EU PERDI", function() B.nao, B.pede = {}, {} saveConfig() Pala.aviso("Na proxima rodada tento todos de novo.", "ok") end)
+Pala.botao("TENTAR DE NOVO OS QUE EU PERDI", function() B.nao, B.pede, B.trava = {}, {}, {} saveConfig() Pala.aviso("Na proxima rodada tento todos de novo.", "ok") end)
 function Pala.bossResumo()
   if Pala.bossando() then return Pala.bossTexto() end
   local n, tot, prox = Pala.bossConta()

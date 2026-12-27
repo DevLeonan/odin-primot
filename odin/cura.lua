@@ -71,9 +71,10 @@ local function curarAliado(v, hpp)
   if Pala.reforcoSai(player:getName()) then return false end -- fora da briga: so cuido de mim
   if not v.sio or hpp <= Pala.v("hpForte") or hpp <= cfg.hpCritico then return false end
   local perto = 0
-  if v.grupo and not v.sio and (cfg.curaGrupo or Pala.naveOn()) then
+  if v.grupo and (cfg.curaGrupo or Pala.naveOn()) then -- pedia "nao ter sio", e quem nao tem sio ja saiu na linha de cima: nunca curava 2 de uma vez
     for _, a in ipairs(aliadosFeridos(cfg.curaGrupoHp)) do if a.d <= 4 then perto = perto + 1 end end
-    if perto >= 2 and Pala.cast(v.grupo) then return true end
+    local pior = perto >= 2 and aliadosFeridos(40)[1] -- alguem morrendo: o sio nele vem antes
+    if perto >= 2 and not (pior and cfg.sio and now >= sioVolta) and Pala.cast(v.grupo) then return true end
   end
   if cfg.sio and now >= sioVolta then
     local a = aliadosFeridos(cfg.sioHp)[1]
@@ -81,8 +82,10 @@ local function curarAliado(v, hpp)
       if a.hp <= 40 and Pala.cast(v.sioForte, 0, a.nome) then return true end
       local antes = mana()
       if Pala.cast(v.sio, 0, a.nome) then
+        local quando = now
         schedule(350, function()
           if mana() <= antes - 40 then sioFalhas = 0 return end
+          if mana() > antes + 60 or math.abs((Pala.pocaoEm or -1e9) - quando) < 400 then return end -- caiu uma potion no mesmo instante: a mana nao prova nada
           sioFalhas = sioFalhas + 1
           if sioFalhas >= 4 then
             sioFalhas, sioVolta = 0, now + 300000

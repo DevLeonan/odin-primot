@@ -225,6 +225,12 @@ local batia, semVagaEm, doeuEm, soltei, soltas = nil, -1e9, -1e9, -1e9, 0 -- vag
 local respostaAtk
 local causei, desdeFoco = 0, 0
 onTextMessage(function(_, t) if foco then local n, v = t:match("^(.-) loses (%d+) %a+ due to your attack") if n and n:lower() == foco:lower() then causei, doeuEm = causei + tonumber(v), now end end end)
+-- o servidor ainda conta outro char meu neste player (ele acabou de soltar): espero um instante e tento de novo, sem gastar runa nem tirar o modo seguro
+onTextMessage(function(_, t)
+  if not foco or not t:lower():find("multi client") then return end
+  if now - (Pala.vagaNegada or -1e9) > 5000 then Pala.arquivo("revide.txt", "vaga: o servidor ainda conta outro char meu em " .. foco .. ", espero") end
+  Pala.vagaNegada, falhas, atacou = now, 0, now
+end)
 onTextMessage(function(mode, t) if foco and now - atacou < 400 and not t:find("hitpoints") and not t:find("Using") and not t:find("mana") then respostaAtk = t end end)
 
 -- ---------------------------------------------------------------- cacada: corta o caminho dele e, se sumir da tela, vai onde ele foi visto por ultimo
@@ -491,7 +497,9 @@ local function procurar() -- false: acabou a pista
   else anda(q, 1) carga(getDistanceBetween(pos(), q)) end
   return true
 end
-function Pala.naoPk() for n, t in pairs(desiste) do if t > now + 5000 then return n end end end
+-- so quem VOCE soltou (Esc): entrar na PZ tambem marcava o "desiste" por 8 s, e os MCs largavam o PK achando que era ordem do lider
+local soltos = {}
+function Pala.naoPk() for n, t in pairs(soltos) do if t > now then return n end end end
 local cacava = false
 local function voltarACaca() -- a perseguicao tirou o char do caminho: pega o ponto mais perto; sem nenhum por perto, refaz pelo templo
   schedule(500, function()
@@ -518,7 +526,7 @@ local function largar(motivo)
   foco, inicio, falhas = nil, nil, 0
   if seguroAntes ~= nil and not Pala.maoFechada() then g_game.setSafeFight(seguroAntes) seguroAntes = nil end
 end
-Pala.revideLargar = function(motivo) if foco then Pala.cobrar[foco:lower()] = nil desiste[foco], divida[foco] = now + 30000, nil largar(motivo) end end
+Pala.revideLargar = function(motivo) if foco then Pala.cobrar[foco:lower()] = nil desiste[foco], divida[foco], soltos[foco] = now + 30000, nil, now + 25000 largar(motivo) end end
 
 -- quem o botao IGNORAR pega: o foco da nave, o player que estou atacando, quem me bateu por ultimo, o foco dos outros chars, quem ainda esta marcado
 function Pala.quemIgnorar()
@@ -587,7 +595,8 @@ macro(200, function()
 end)
 
 macro(100, function()
-  if not ligado() and not Pala.cacaAlvo() or hppercent() <= 0 then return largar("desligado") end
+  if hppercent() <= 0 then return largar("eu morri") end
+  if not ligado() and not Pala.cacaAlvo() then return largar("desligado") end
   if isInPz() then if foco then desiste[foco] = now + 8000 end return largar("ficou para tras, estou na PZ") end -- senao liga e desliga na beira da PZ
   if Pala.reforcoSai(player:getName()) then return largar("na briga lutam so 3: eu saio") end
   if Pala.recuoSo() then
@@ -598,7 +607,12 @@ macro(100, function()
   if Pala.naveMC() and not Pala.naveVez(true) then return largar("fora da vez (maximo 3 MCs em player)") end
   if Pala.naveMC() and not cfg.revideSolo then -- a nave ja foi para o templo: sozinho ele so morreria e renovaria o PZ lock
     local L = Pala.naveLider()
-    if L and L.pz and L.pos and (L.pos.z ~= posz() or getDistanceBetween(pos(), L.pos) > 15) then return largar("a nave esta no templo, saindo da briga") end
+    if L and L.pz and L.pos and (L.pos.z ~= posz() or getDistanceBetween(pos(), L.pos) > 15) then
+      -- o lider MORREU ou foi embora e o PK esta em cima de mim: parar de bater nao salva, so entrega a morte (14 vezes em 26 e 27/12, morto em 0 a 4 s)
+      local n = foco or Pala.meuPk()
+      local c, b = n and getPlayerByName(n), n and briga[n]
+      if not (c and valido(c) and (foco and hasPzLock() or b and b.bateu and now - b.bateu < 8000)) then return largar("a nave esta no templo, saindo da briga") end
+    end
   end
   if foco and Pala.ignorado(foco) then divida[foco] = nil return largar("ignorado") end
   local nome = escolher()
@@ -662,6 +676,7 @@ macro(100, function()
   -- modo seguro LIGADO: o proprio servidor recusa bater em quem nao tem caveira
   if not CAVEIRA[c:getSkull()] and Pala.podeSemCaveira(nome) then if g_game.isSafeFight() then g_game.setSafeFight(false) end
   elseif not g_game.isSafeFight() and falhas < 100 and not Pala.maoFechada() then g_game.setSafeFight(true) end
+  if Pala.vagaNegada and g_game.getAttackingCreature() == c and now - atacou > 250 then Pala.vagaNegada = nil end -- aceitou: a vaga e minha
   if g_game.getAttackingCreature() ~= c and now - atacou > 300 then
     if now - atacou < 1200 then falhas = falhas + 1 end
     if falhas == 5 then -- com caveira conferida: tira o modo seguro, que neste servidor as vezes recusa

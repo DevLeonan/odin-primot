@@ -95,7 +95,7 @@ end)
 botao:setTooltip("Uma vez por cave: comece no templo, ande ate a cave e clique de novo para salvar")
 
 -- ---------------------------------------------------------------- ida
-local estado, proximo, tentativas, respostaBless, textoBless = nil, 0, 0, nil, nil
+local estado, proximo, respostaBless, textoBless = nil, 0, nil, nil
 local indice, desde, ultimoPos, falhasDir = 1, 0, nil, 0
 local vidaDesde, semGoldDesde
 
@@ -108,8 +108,7 @@ local function parar(motivo, defensivo)
   aviso("AFK parado: " .. motivo)
 end
 
-local esperouTask
-local blessEm = -1e9
+local esperouTask, reescolhi
 local function iniciar(motivo, manual)
   if manual then cfg.afkEsperar = 0 end -- voce mandou ir: nao espera o PK sair
   if Pala.cacaHunt() ~= cave() and (cfg.autoCave or Pala.huntComPk(cave()) or Pala.huntMatando(cave()) or Pala.huntBarrada(cave()) and cfg.insistir ~= cave()) then Pala.escolherCave() end -- com PK na hunt troca sempre, mesmo com a hunt fixada por voce
@@ -123,7 +122,7 @@ local function iniciar(motivo, manual)
   CaveBot.setOff()
   TargetBot.setOff()
   cfg.querCacar = true
-  estado, proximo, tentativas, respostaBless = "preparar", now + (Pala.cacaAtiva() and 100 or 1000), 0, nil
+  estado, proximo, respostaBless = "preparar", now + (Pala.cacaAtiva() and 100 or 1000), nil
   log("INICIO (" .. motivo .. ") cave " .. cave() .. " em " .. txt(pos()))
 end
 
@@ -149,20 +148,11 @@ local function tem(text, lista)
   return false
 end
 -- outro comando meu (gold, venda, party) acabou de sair e o servidor nem leu o !bless: pede de novo ate ele responder
-local ocupadoEm = -1e9
 onTextMessage(function(_, text)
   if estado ~= "bless" then return end
   log("servidor: " .. text)
-  if text:lower():find("wait a few seconds") then ocupadoEm = now return end
   local r = Pala.lerBless(text)
-  text = text:lower()
-  if r == "ok" then respostaBless = "ok" return elseif r == "sem" then respostaBless, textoBless = "recusado", text return end
-  if text:find("^loot of") or text:find("^you see") or text:find("sem bless") then return end
-  local sobreBless = tem(text, { "bless", "benc", "ben\231", "aben" })
-  if not sobreBless and not tem(text, { "money", "gold", "dinheiro", "crystal coin" }) then return end
-  if tem(text, { "already", "ja tem", "ja possui", "ja esta", "j\225 " }) then respostaBless = "ok"
-  elseif tem(text, { "not ", "n't", "need", "cannot", "nao ", "n\227o ", "precisa", "insuficiente" }) then respostaBless, textoBless = "recusado", text
-  elseif sobreBless then respostaBless = "ok" end
+  if r == "ok" then respostaBless = "ok" elseif r == "sem" then respostaBless, textoBless = "recusado", text:lower() end -- so a resposta certa vale: propaganda com a palavra bless ja passou por "ok"
 end)
 
 -- quadrados que trocam de lugar (teleporte, escada) de todas as rotas: nunca passar por cima do errado no meio do caminho
@@ -487,33 +477,29 @@ macro(50, function()
   if estado == "preparar" then
     if os.time() < (cfg.afkEsperar or 0) then proximo = now + 1000 return end
     if not Pala.temBackpackAberta() and not Pala.bpsOcupado() and getBack() then g_game.open(getBack()) end
-    estado, proximo, tentativas, vidaDesde, blessEm = "bless", now + (Pala.cacaAtiva() and 300 or 2000), 1, nil, now
-    say("!bless")
+    estado, proximo, vidaDesde = "bless", now + (Pala.cacaAtiva() and 100 or 600), nil
+    if not Pala.blessOk(Pala.cacaAtiva()) then Pala.pedirBless() end
 
   elseif estado == "bless" then
     if respostaBless == "esperando" then -- outro char meu esta transferindo
       proximo = now + 1000
       if Pala.esperandoGold() then return end
-      respostaBless, tentativas, proximo = nil, 1, now + 2500
-      return say("!bless")
+      respostaBless, proximo = nil, now + 1000
+      return Pala.pedirBless(true)
     end
     if respostaBless == "recusado" and not cfg.afkSemBless then
       if tem(textoBless or "", { "money", "gold", "dinheiro", "coin", "0", "k" }) and Pala.faltouGold("o bless", textoBless) then respostaBless = "esperando" return end
       semGoldDesde = semGoldDesde or now -- ninguem conseguiu mandar agora: espera e pede de novo, em vez de desistir de vez
       if now - semGoldDesde < 1200000 then
-        respostaBless, tentativas, proximo = nil, 1, now + 45000
-        schedule(43000, function() if estado == "bless" then say("!bless") end end)
+        respostaBless, proximo = nil, now + 45000
+        schedule(43000, function() if estado == "bless" then Pala.pedirBless(true) end end)
         return
       end
       semGoldDesde = nil
       return parar("SEM GOLD para o !bless. Transfira gold para " .. player:getName() .. " ou ligue Ir mesmo sem bless.", true)
     end
-    if not respostaBless and Pala.cacaAtiva() and now - blessEm < 2000 then proximo = now + 100 return end -- socorro: sai no instante em que o servidor responder
-    -- so uma recusa clara impede a ida; sem resposta reconhecida, tenta 2x e segue
-    if not respostaBless and (tentativas < 2 or tentativas < (Pala.cacaAtiva() and 3 or 12) and now - ocupadoEm < 4000) then
-      tentativas, proximo, blessEm = tentativas + 1, now + 2500, now
-      return say("!bless")
-    end
+    -- SEM BLESS CONFIRMADA NAO SAI, nem para ajudar: bless.lua pede de novo ate o servidor responder. Ja confirmada nesta vida, o socorro sai na hora
+    if not Pala.blessOk(Pala.cacaAtiva()) then proximo = now + 100 return end
     -- com vida baixa espera curar, mas nunca para sempre: a cura pode parar antes dos 90%
     if hppercent() < (Pala.cacaAtiva() and 60 or 90) then
       vidaDesde = vidaDesde or now
@@ -522,6 +508,13 @@ macro(50, function()
     if Pala.doandoGold() then proximo = now + 500 return end -- vim trazer gold para outro char
     if Pala.naveReunindo() then proximo = now + 500 return end -- a nave sai junta
     if not estado then return end
+    if cfg.autoCave and Pala.cacaHunt() ~= cave() and not reescolhi then -- so agora vejo a nave inteira e as tasks: confere a hunt aqui, e nao 1 min depois, ja la dentro
+      reescolhi = true
+      local antes = cave()
+      Pala.escolherCave()
+      if cave() ~= antes then return iniciar("hunt certa para a nave completa") end
+    end
+    reescolhi = nil
     if cfg.autoCave and Pala.cacaHunt() ~= cave() then -- a lista das tasks chega segundos depois de recarregar: espera aqui no templo e so entao escolhe
       if Pala.taskEspera() then esperouTask, proximo = true, now + 500 return end
       if esperouTask then
@@ -532,7 +525,8 @@ macro(50, function()
       end
     end
     semGoldDesde = nil
-    log("bless: " .. (respostaBless or "sem resposta reconhecida") .. ", saindo")
+    if not Pala.cacaAtiva() and Pala.bossAntesDeSair() then estado = nil return end
+    log("bless confirmada, saindo")
     estado, indice, desde, falhasDir = "andando", 1, now, 0
 
   elseif estado == "andando" then
@@ -551,6 +545,8 @@ macro(50, function()
     local p = pos()
     if not ultimoPos or perto(p, ultimoPos) > 0 then ultimoPos, desde = p, now end
     local parado = now - desde
+    -- um PK me pegou no caminho: a ida e o revide mandavam andar ao mesmo tempo, um para cada lado. Briga primeiro, a ida continua depois
+    if Pala.revidando() and not Pala.cacaAtiva() and not isInPz() and not (Pala.revideSemPista and Pala.revideSemPista()) then desde = now return end
     -- monstro no caminho: revida andando (as magias saem sozinhas com um alvo marcado)
     if Pala.cacaCorre() then Pala.correrDireto(s.x and s) elseif not isInPz() then revidar() end
     if parado > 12000 and not pular(r) and parado > 30000 then
@@ -588,7 +584,7 @@ macro(500, function()
     end
     table.insert(recentes, os.time())
     cfg.afkMortes = recentes
-    cfg.afkVoltar = rota() ~= nil and (CaveBot.isOn() or estado ~= nil or pkNaHunt and not Pala.naveMC())
+    cfg.afkVoltar = rota() ~= nil and (CaveBot.isOn() or estado ~= nil or (pkNaHunt or cfg.querCacar == true and not (type(cfg.caca) == "table" and not cfg.caca.tinha)) and not Pala.naveMC()) -- querCacar: voltando ao templo ou ajudando alguem o CaveBot esta desligado
     cfg.afkEsperar = 0 -- morreu: sai na hora, so que para outra hunt (Pala.huntMatou)
     log("MORREU" .. (pk and " para " .. pk or "") .. " (" .. #recentes .. " na ultima hora), voltar: " .. tostring(cfg.afkVoltar))
   elseif cfg.afk and cfg.afkVoltar and janela and now - morto >= 3000 then

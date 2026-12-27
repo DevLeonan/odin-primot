@@ -55,7 +55,20 @@ local function curto(n)
   return n >= 1e6 and string.format(n >= 1e8 and "%.0fkk" or "%.1fkk", n / 1e6) or string.format("%.0fk", n / 1e3)
 end
 
-local function quantos() return Pala.grupoNave and (Pala.grupoNave()) or 1 end
+-- acabou de carregar (relogou depois de morrer): os MCs levam uns segundos para aparecer. Ate la vale a nave de antes, senao o lider se acha
+-- sozinho, escolhe uma hunt fraca e 1 min depois troca de novo ("sai da hunt do nada")
+local nasci = now
+local function grupo()
+  if not Pala.grupoNave then return 1, lvl(), false end
+  local n, menor, druid = Pala.grupoNave()
+  local m = cfg.naveForma
+  if Pala.liderNave and Pala.liderNave() == player:getName() then
+    if type(m) == "table" and n < m.n and now - nasci < 120000 and os.time() - m.t < 1800 then return m.n, math.min(menor, m.menor), druid or m.druid end
+    if n > 1 or now - nasci > 120000 then cfg.naveForma = { n = n, menor = menor, druid = druid, t = os.time() } end
+  end
+  return n, menor, druid
+end
+local function quantos() return (grupo()) end
 -- reprovada por um grupo menor que o de agora: nao vale mais, merece outra chance
 local function eraMenor(tam) return quantos() > (tonumber(tam) or 2) end
 -- level em que a hunt fica segura: o da tabela, corrigido pelo tanto de vida que ela tirou na medicao
@@ -86,8 +99,7 @@ local function freio()
   return n >= 6 and 0.5 or n >= 4 and 0.7 or 1, n >= 2
 end
 local function forca()
-  if not Pala.grupoNave then return lvl(), 1 end
-  local n, menor, druid = Pala.grupoNave()
+  local n, menor, druid = grupo()
   if n < 2 then return lvl(), 1 end
   return math.min(lvl(), menor), 1 / (1 + cfg.naveOusadia / 100 * (druid and 1 or 0.6) * (n == 2 and 0.5 or n >= 4 and 1.2 or 1)) -- 2 chars aguentam menos, 4 aguentam mais
 end
@@ -304,7 +316,7 @@ function Pala.huntNova(nome) -- o level que ela pede eu ainda nao tinha
   if type(cfg.huntNivel) ~= "number" or lvl() < cfg.huntNivel * 0.6 then cfg.huntNivel = nivel end -- primeira vez, ou resetou
   return math.floor(Pala.levelDaHunt(nome) * f) > cfg.huntNivel
 end
-function Pala.huntEscolhida() cfg.huntLivre, cfg.huntNivel = nil, math.max(tonumber(cfg.huntNivel) or 0, (forca())) end
+function Pala.huntEscolhida() cfg.huntDesde = os.time() cfg.huntLivre, cfg.huntNivel = nil, math.max(tonumber(cfg.huntNivel) or 0, (forca())) end
 local guardada, quando = nil, 0
 -- tudo que eu queria esta bloqueado: a mais forte que ainda e facil para mim, nunca a que acabou de me matar
 function Pala.huntReserva(a)
@@ -340,7 +352,13 @@ function Pala.melhorCave()
   local ma, mn = cfg.medidas[a], melhor and cfg.medidas[melhor.nome]
   local chute = ma and mn and ma.lvl and mn.lvl and lvl() - ma.lvl <= 60 and mn.lvl > lvl() * 1.5
   if melhor and (not notaAtual or voltar or melhor.pontos > notaAtual * (melhor.task and 1.3 or chute and 1.6 or quantos() > 1 and 1.25 or 1.1)) then para = melhor.nome end
-  if notaAtual and os.time() - (tonumber(cfg.huntLivre) or 0) > 300 and not (melhor and melhor.task) then
+  -- modo task: tambem FICA. So muda quando a hunt de agora nao tem mais task para fazer, e depois de pelo menos 30 min nela
+  local taskAqui = false
+  if melhor and melhor.task then
+    for _, h in ipairs(Pala.rankingHunts()) do if h.nome == a and h.task and h.task > 0 then taskAqui = true end end
+    if os.time() - (tonumber(cfg.huntDesde) or 0) < 1800 then taskAqui = true end
+  end
+  if notaAtual and os.time() - (tonumber(cfg.huntLivre) or 0) > 300 and (taskAqui or not (melhor and melhor.task)) then
     para = a
     for _, h in ipairs(Pala.rankingHunts()) do
       if h.pontos <= notaAtual * (quantos() > 1 and 1.25 or 1.1) then break end

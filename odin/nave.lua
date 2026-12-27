@@ -428,7 +428,7 @@ local function publicar()
   seq, publicado = seq + 1, now
   local t = Pala.alvoMarcado() or g_game.getAttackingCreature()
   local p = pos()
-  escrever(arqDe(EU), { ret = Pala.reforcoSai(EU) or nil, vaga = vaga and vaga.q or nil, mudo = Pala.caladoPeloServidor() or nil, seq = seq, nome = EU, pos = copia(p), hp = hppercent(), mp = manapercent(), lvl = lvl(), voc = cfg.voc, pz = isInPz(), luta = isInFight(), volta = Pala.voltando() or nil, am = cfg.amigos or nil, semBless = Pala.semBless, loot = souLider() and cfg.lootHunt and { hunt = cfg.lootHunt, itens = cfg.lootLista or {} } or nil, folego = hp() + (Pala.voc().mago and hasManaShield() and mana() or 0), mortes = Pala.naveMortes, lim = Pala.limiteLista(), mb = Pala.morteBicho(), boss = Pala.bossEstado(),
+  escrever(arqDe(EU), { ret = Pala.reforcoSai(EU) or nil, vaga = vaga and vaga.q or nil, mudo = Pala.caladoPeloServidor() or nil, seq = seq, nome = EU, pos = copia(p), hp = hppercent(), mp = manapercent(), lvl = lvl(), voc = cfg.voc, pz = isInPz(), luta = isInFight(), volta = Pala.voltando() or nil, am = cfg.amigos or nil, semBless = Pala.semBless, bl = Pala.blessEstado(), loot = souLider() and cfg.lootHunt and { hunt = cfg.lootHunt, itens = cfg.lootLista or {} } or nil, folego = hp() + (Pala.voc().mago and hasManaShield() and mana() or 0), mortes = Pala.naveMortes, lim = Pala.limiteLista(), mb = Pala.morteBicho(), boss = Pala.bossEstado(),
     ras = souLider() and rastro or nil, vai = souLider() and cfg.huntJeito == "correndo" and CaveBot.isOn() and Pala.destinoPasso() or nil, gs = math.floor(Pala.goldSessao()), alvo = t and { id = t:getId(), nome = t:getName(), player = t:isPlayer() } or nil, trans = trans, sit = situacao, soc = Pala.socorroEstado(), rv = cfg.revide or nil, pvp = Pala.pvpAtivo(), pk = Pala.meuPk and Pala.meuPk() or nil, foco = Pala.focoPk and Pala.focoPk() or nil, pkV = Pala.pkVisto and Pala.pkVisto() or nil, escudo = player:getShield(), fuga = Pala.alvoFugindo() or nil, cz = cfg.cercoPvp or nil, caca = Pala.cacaEstado(), lt = Pala.lutaEstado and Pala.lutaEstado() or nil, stam = (Pala.staminaFalhou or -1) < now and stamina() or nil, stp = Pala.staminaEstoque and Pala.staminaEstoque() or nil, stlim = Pala.staminaLimite and Pala.staminaLimite() or nil, naoPk = Pala.naoPk and Pala.naoPk() or nil, cerco = Pala.cercoEstado and Pala.cercoEstado() or nil,
     cave = CaveBot.isOn() and storage._configs.cavebot_configs.selected or nil })
 end
@@ -877,6 +877,10 @@ local MAX_ATACANDO = 2
 -- Quem entra na hunt primeiro (o EK, que e o lider) via os escolhidos ainda na PZ, achava que estava sozinho e pegava a vaga: o servidor recusava
 -- os dois a briga inteira. No comeco da briga a vaga deles fica guardada: 8 s para chegarem. Mortos, no templo ou longe demais nao seguram nada
 local perguntou, brigaEm = -1e9, -1e9
+-- escolhido que estava comigo ha pouco e ainda passa pela escada ou pelo portal: a distancia da 999 e o lider pegava a vaga por um instante.
+-- Bastava isso para o servidor contar 3 e recusar o druid por varios segundos
+local comigo = {}
+macro(300, function() for _, n in ipairs(membros()) do local s = n ~= EU and vivo(n) if s and s.pos and perto(pos(), s.pos) <= 45 then comigo[n] = now end end end)
 local ESPERA_ESCOLHIDO = 8000
 function Pala.souAtacante()
   if now - perguntou > 5000 then brigaEm = now end
@@ -912,7 +916,7 @@ function Pala.souAtacante()
   if r then table.insert(nomes, r.nome) end
   for _, n in ipairs(nomes) do
     local s = n ~= EU and vivo(n)
-    local chegando = s and now - brigaEm < ESPERA_ESCOLHIDO and table.contains(batem, n) and not s.ret and perto(pos(), s.pos) <= 45
+    local chegando = s and now - brigaEm < ESPERA_ESCOLHIDO and table.contains(batem, n) and not s.ret and (perto(pos(), s.pos) <= 45 or now - (comigo[n] or -1e9) < 12000 and not (s.pz and s.pos.z == 7 and perto(s.pos, { x = 2047, y = 2050, z = 7 }) <= 30))
     if s and (not G.rede or Pala.meuChar(n)) and (s.hp or 0) > 0 and (chegando or not s.pz and perto(pos(), s.pos) <= 12) then por(n, s.voc, s.lvl, manual and n == G.lider, type(s.cerco) == "table" and s.cerco.r and s.cerco.r.pr) end
   end
   table.sort(l, function(a, b) if a.k ~= b.k then return a.k < b.k end if a.lvl ~= b.lvl then return a.lvl > b.lvl end return a.nome < b.nome end)
@@ -1281,7 +1285,7 @@ end)
 
 -- ---------------------------------------------------------------- bless e mortes
 -- cada char da nave cuida do proprio bless quando chega no templo
-local pediuBless, blessPronto, tentouBless = -1e9, false, 0
+local pediuBless, blessPronto = -1e9, false
 onTextMessage(function(_, text)
   if now - pediuBless > 2500 then return end
   local r = Pala.lerBless(text)
@@ -1298,9 +1302,9 @@ macro(1000, function()
   if vivoAntes and not vivoAgora then Pala.naveMortes, blessPronto = Pala.naveMortes + 1, false publicar() end
   vivoAntes = vivoAgora
   if not Pala.naveMC() or not vivoAgora then return end
-  if not Pala.noTemplo() then blessPronto, tentouBless = false, 0 return end
-  local espera = Pala.semBless and now - (Pala.goldChegou or -1e9) > 20000 and 30000 or 6000
-  if not blessPronto and now - tentouBless > espera then tentouBless, pediuBless = now, now say("!bless") end
+  if not Pala.noTemplo() then blessPronto = false return end
+  blessPronto = Pala.blessOk() -- quem pede e a bless.lua. Aqui so escuto a recusa por falta de gold
+  if not blessPronto then pediuBless = now end
 end)
 
 -- quem faz parte da nave agora: visto como membro nos ultimos 3 minutos (morto que esta relogando continua contando)
@@ -1316,12 +1320,15 @@ local function faltando(raio)
       if s.hp <= 0 then return nome, "morto" end
       if perto(pos(), s.pos) > raio then return nome, "longe" end
       if s.semBless and not cfg.afkSemBless then return nome, "sem gold para o !bless" end
+      if s.bl == false and not cfg.afkSemBless and s.pos and s.pos.z == 7 then return nome, "pegando bless" end -- ninguem da nave sai sem
       if (s.hp or 100) < 80 or (s.voc == "ED" or s.voc == "MS") and (s.mp or 100) < 70 then
         if now - (semEspera[nome] or -1e9) > 600000 then return nome, "recuperando" end
       else semEspera[nome] = nil end
     end
   end
 end
+-- acabei de carregar (morri com a nave): os MCs ainda estao relogando e nunca foram vistos aqui. Sem isto o lider saia do templo sem eles
+if souLider() and Pala.noTemplo() then for _, nome in ipairs(G.membros or {}) do equipe[nome] = now - 120000 end end -- vale por 1 min
 local reuneDesde, avisoReune = nil, 0
 function Pala.naveReunindo()
   if not souLider() or not G.follow then reuneDesde = nil return false end
@@ -1329,7 +1336,7 @@ function Pala.naveReunindo()
   if now - (Pala.dividiuEm or -1e9) < 6000 then return true end -- da tempo de os MCs novos aparecerem
   local pressa = Pala.cacaAtiva() -- alguem esta apanhando agora: nao espera mana nem buff, so quem esta a poucos passos
   local nome, motivo = faltando(10)
-  if pressa and nome and (motivo == "recuperando" and ((vivo(nome) or {}).hp or 0) >= 50 or reuneDesde and now - reuneDesde > 6000) then nome = nil end
+  if pressa and nome and (motivo == "recuperando" and ((vivo(nome) or {}).hp or 0) >= 50 or not motivo:find("bless") and reuneDesde and now - reuneDesde > 6000) then nome = nil end
   if not nome then
     nome, motivo = faltaParty()
     if nome and reuneDesde and now - reuneDesde > (pressa and 4000 or 40000) then nome = nil end -- nao deu: nao prende a nave por isso
@@ -1340,18 +1347,26 @@ function Pala.naveReunindo()
     avisoReune = now
     Pala.aviso("Esperando " .. nome .. ": " .. motivo .. ".", motivo:find("gold") and "perigo" or nil)
   end
-  if not motivo:find("gold") and now - reuneDesde > 150000 then -- nao volta: segue sem ele
+  if not motivo:find("gold") and not motivo:find("bless") and now - reuneDesde > 150000 then -- nao volta: segue sem ele
     equipe[nome], reuneDesde = nil, nil
     if motivo == "recuperando" then semEspera[nome] = now end
     Pala.arquivo("piloto.txt", "nave: saiu sem " .. nome .. " (" .. motivo .. ")")
   end
   return true
 end
-local sumido = {}
+local sumido, caiu = {}, nil
 macro(1000, function()
   if not souLider() then equipe, mortesVistas, sumido = {}, {}, {} return end
   for _, nome in ipairs(G.membros or {}) do if vivo(nome) then equipe[nome] = now end end
-  if not G.follow or not cfg.naveVolta or CaveBot.isOff() or Pala.indo() or Pala.voltando() or Pala.noTemplo() then sumido = {} return end
+  if not G.follow or not cfg.naveVolta or CaveBot.isOff() and not Pala.revidando() or Pala.indo() or Pala.voltando() or Pala.noTemplo() then sumido, caiu = {}, nil return end
+  -- um caiu e o resto ainda briga: ninguem larga a briga por isso (antes o lider ia embora na hora e o outro ficava sozinho). Busca quem caiu quando ela acabar
+  if caiu then
+    if Pala.revidando() or Pala.pvpAtivo() then return end
+    for _, s in ipairs(Pala.naveEstados()) do if s.pvp and not s.pz and (s.hp or 0) > 0 then return end end -- outro char meu ainda briga
+    local nome = caiu
+    caiu, sumido = nil, {}
+    return Pala.voltarTemplo(nome .. " caiu, reagrupando a nave", "cave")
+  end
   if now - (Pala.soltouMcs or -1e9) < 60000 then -- eu mandei os MCs sairem: nao e queda, a minha hunt continua
     sumido = {}
     for nome in pairs(equipe) do if not vivo(nome) then equipe[nome] = nil end end
@@ -1365,10 +1380,11 @@ macro(1000, function()
     local fora = not s or s.hp <= 0 or s.pos.z == 7 and perto(s.pos, { x = 2047, y = 2050, z = 7 }) <= 30
     sumido[nome] = fora and (sumido[nome] or now) or nil
     if morreu and Pala.medindo() then sumido = {} return Pala.medirFalhou("MORREU") end
-    if morreu or sumido[nome] and now - sumido[nome] > (s and s.hp > 0 and 25000 or 6000) then
+    if morreu or sumido[nome] and now - sumido[nome] > (s and s.hp > 0 and 25000 or not s and 15000 or 6000) then
       sumido = {}
-      if morreu or not s or s.hp <= 0 then Pala.huntMatou(Pala.ultimoPk and now - Pala.ultimoPk.t < 180000 and Pala.ultimoPk.nome or nil) end -- mesma regra da sua morte: outra hunt por um tempo
-      return Pala.voltarTemplo(nome .. " caiu, reagrupando a nave", "cave")
+      if morreu or s and s.hp <= 0 then Pala.huntMatou(Pala.ultimoPk and now - Pala.ultimoPk.t < 180000 and Pala.ultimoPk.nome or nil) end -- mesma regra da sua morte: outra hunt por um tempo
+      caiu = nome
+      return
     end
   end
 end)

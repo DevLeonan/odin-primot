@@ -52,7 +52,7 @@ local function gravar(p)
   if ultimo then g_resources.writeFileContents(BASE .. "_Loader.lua", ultimo.texto) end -- por ultimo: so agora a versao mudou de verdade
   parar("versao " .. p.m.versao .. " baixada (" .. #p.novos .. " arquivos): carrego assim que der")
   Pala.aviso("ODIN " .. p.m.versao .. " baixado. Carrego sozinho, em PZ.", "ok")
-  pcall(function() g_resources.writeFileContents(BASE .. "remoto/ordem.json", json.encode({ id = os.time() .. "_atualizar", acao = "reload", sair = true })) end) -- todos os chars deste PC
+  pcall(function() g_resources.writeFileContents(BASE .. "remoto/ordem.json", json.encode({ id = os.time() .. "_atualizar", acao = "reload" })) end) -- todos os chars deste PC
 end
 local function conferir(manual)
   conferiu = now

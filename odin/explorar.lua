@@ -154,10 +154,9 @@ macro(100, function()
     if naSala(p) then return ir("sala") end
     if E.bless ~= os.date("%d%H") or E.morreu then
       E.bless, E.morreu = os.date("%d%H"), nil
-      say("!bless")
       desde = now
     end
-    if now - desde < 1500 or player:isWalking() then return end
+    if now - desde < 1500 or player:isWalking() or not Pala.blessOk() then return end
     if hppercent() < 90 then return end
     if p.z == 7 and dist(p, { x = 2046, y = 2047, z = 7 }) == 0 then
       if now - ultimaOrdem > 700 then ultimaOrdem = now reta(-1, 0, 2) end

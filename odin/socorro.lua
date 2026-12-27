@@ -285,7 +285,7 @@ macro(300, function()
   if indo then
     local c = cfg.caca
     if hppercent() <= 0 then return acabou("morri") end
-    if type(c) ~= "table" or not c.reforco then if Pala.usando(3000) then naMao = now end return acabou("a caca acabou") end
+    if type(c) ~= "table" or not c.reforco then if now - (Pala.parouCaveEm or -1e9) < 3000 then naMao = now end return acabou("a caca acabou") end -- so quando VOCE parou: mexer o mouse na hora em que o PK morria calava o socorro por 2 min
     if chamado and chamado.morto and chamado.pk == indo.pk and not Pala.pvpAtivo() then return voltarPraCasa(indo.pk .. " morreu", indo.pk .. " morreu, voltando para a nossa hunt") end
     if eleEsta(indo.hunt) then return voltarPraCasa(evito.pk .. " esta la e passou do limite de mortes", evito.pk .. " esta la: voltando para a nossa hunt") end
     if Pala.ignorado(indo.pk) then return voltarPraCasa("ignorado", "voltando para a nossa hunt") end

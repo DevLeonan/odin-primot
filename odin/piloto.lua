@@ -45,6 +45,7 @@ function Pala.viagem() return tarefa and tarefa.depois or Pala.indo() and "cave"
 -- CaveBot, ida ate a hunt, volta ao templo, guarda e medicoes: tudo que faz o char andar sozinho
 function Pala.cacando() return CaveBot.isOn() or Pala.indo() or tarefa ~= nil end
 function Pala.pararCave(motivo)
+  Pala.parouCaveEm = now
   tarefa = nil
   Pala.cancelarIda()
   Pala.naoIrTemplo()
@@ -53,6 +54,7 @@ function Pala.pararCave(motivo)
   if Pala.bossando() then Pala.bossParar("parada por voce") end
   if type(cfg.caca) == "table" and Pala.pararCaca then cfg.caca.tinha = false -- tambem na espera: senao ela voltava sozinha 20 s depois
     Pala.pararCaca("parada por voce") end
+  if Pala.cacaSemRetorno then Pala.cacaSemRetorno() end -- PARAR e parar: nem voltar ao templo sozinho
   cfg.querCacar, cfg.retomar = false, nil
   parouPor(motivo)
   CaveBot.setOff()
@@ -325,6 +327,7 @@ macro(1000, function()
   if Pala.naveMC() then caveAntes, offDesde = nil, nil return end -- na nave quem manda e o lider
   local ligado = CaveBot.isOn()
   local ocupado = tarefa ~= nil or Pala.indo() or Pala.medindo() or Pala.explorando() or Pala.cacaAtiva() or Pala.bossando()
+    or Pala.cacaRetomando ~= nil and Pala.cacaRetomando() -- a caca acabou e eu ja vou voltar: nao foi voce que desligou
   if ligado and cfg.afk then cfg.querCacar = true end
   if caveAntes and not ligado and not ocupado and hppercent() > 0 and not modules.game_playerdeath.deathWindow then
     cfg.querCacar = false -- foi voce que desligou

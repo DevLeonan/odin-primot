@@ -214,6 +214,24 @@ local function comecar(nome, teste)
   Pala.aviso("CACANDO " .. nome:upper() .. "!", "perigo")
   playSound("/sounds/Player_Attack.ogg")
 end
+-- O QUE FAZER DEPOIS DA CACA. Antes era um agendamento de uma vez so: se a briga ainda estivesse rolando naquele instante, ele desistia e o char
+-- ficava parado para sempre (26/12 18:52). Agora fica guardado e acontece assim que a briga acabar
+local retorno = nil -- { t, hunt = ainda estou nela: so religa, parar = so voltar ao templo }
+function Pala.cacaRetomando() return retorno ~= nil end
+function Pala.cacaSemRetorno() retorno = nil end -- PARAR
+macro(200, function()
+  local r = retorno
+  if not r then return end
+  if cfg.caca or Pala.naveMC() or hppercent() <= 0 or Pala.cacando() then retorno = nil return end
+  if now < r.t or Pala.revidando() then return end
+  retorno = nil
+  if r.parar then return Pala.voltarTemplo("fim da caca", "parar") end
+  if r.hunt and not Pala.noTemplo() and Pala.huntAqui() == r.hunt then
+    CaveBot.setOn() TargetBot.setOn()
+    if CaveBot.gotoNextWaypointInRange() == false then Pala.voltarTemplo("fim da caca", "cave") end
+  elseif Pala.noTemplo() then Pala.iniciarIda("fim da caca")
+  else Pala.voltarTemplo("fim da caca", "cave") end
+end)
 local function acabar(motivo, tipo)
   local c = cfg.caca
   if not c then return end
@@ -228,20 +246,18 @@ local function acabar(motivo, tipo)
   if ativa and c.soc and not c.tinha and hppercent() > 0 and not Pala.noTemplo() then -- fui ajudar parado: volto para o templo e continuo parado
     if c.volta and cfg.rotas[c.volta] then CaveBot.setCurrentProfile(c.volta) end
     CaveBot.setOff()
-    return schedule(1500, function() if not cfg.caca and not Pala.revidando() and not Pala.cacando() then Pala.voltarTemplo("fim da caca", "parar") end end)
+    retorno = { t = now + 1500, parar = true }
+    return
   end
   if not ativa or not c.tinha or hppercent() <= 0 then return end
   if c.volta and cfg.rotas[c.volta] then CaveBot.setCurrentProfile(c.volta) CaveBot.setOff() end
   Pala.cancelarIda()
   if c.soc and c.volta and not Pala.noTemplo() and Pala.huntAqui() == c.volta then -- acabou antes de eu sair da minha hunt: continua nela
     Pala.largarVolta()
-    return schedule(600, function()
-      if cfg.caca or Pala.revidando() or Pala.cacando() or hppercent() <= 0 then return end
-      CaveBot.setOn() TargetBot.setOn()
-      if CaveBot.gotoNextWaypointInRange() == false then Pala.voltarTemplo("fim da caca", "cave") end
-    end)
+    retorno = { t = now + 600, hunt = c.volta }
+    return
   end
-  if Pala.noTemplo() then Pala.iniciarIda("fim da caca") else schedule(1500, function() if not Pala.revidando() and not Pala.cacando() then Pala.voltarTemplo("fim da caca", "cave") end end) end
+  if Pala.noTemplo() then Pala.iniciarIda("fim da caca") else retorno = { t = now + 1500 } end
 end
 local function mandar(nome) -- clicado num MC: quem executa e o lider
   pcall(function() g_resources.writeFileContents(ARQ, json.encode({ nome = nome, id = os.time() .. "_" .. math.random(1, 99999), hora = os.time(), de = EU, nave = Pala.naveNumero() })) end)
@@ -253,6 +269,7 @@ function Pala.cacarPlayer(nome)
 end
 function Pala.pararCaca(motivo)
   if Pala.naveMC() then return mandar(nil) end
+  if not motivo then Pala.parouCaveEm = now end
   acabar(motivo or "parada por voce", "ok")
 end
 local vistoArq
@@ -590,6 +607,11 @@ macro(100, function()
     return
   end
   if not fase then mudar("ler", "retomando") end
+  -- revidei em OUTRO player no meio da viagem e a fase virou "rastrear": ele chegava no templo e ficava la, "de guarda", com a nave atacada sozinha
+  if (fase == "rastrear" or fase == "guarda") and cfg.caca.reforco and indoPara and not Pala.revidando() and Pala.viagem() ~= "stamina" then
+    if Pala.viagem() == "cave" then return mudar("ir", "indo para " .. Pala.nomeDaHunt(indoPara)) end
+    if Pala.noTemplo() and not Pala.voltando() and now - mudouEm > 3000 then return partir(indoPara) end
+  end
   if fase == "guarda" then seguindo = false return guardar() end
   if Pala.viagem() == "stamina" or Pala.comprandoStamina() then desdeFase, status = now, "comprando stamina antes" return end
   local pronto = filaPontos and #filaPontos == 0 or carregar()
