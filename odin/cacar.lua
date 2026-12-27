@@ -435,10 +435,78 @@ local function trocarAndar(r)
   if now - ultimaEscada.t > 12000 or not andar(melhor, 0, 80) then escadaRuim[chaveDe(melhor)] = now + 60000 end
   return true
 end
+-- SEI ONDE A BRIGA E (m). Escolhe a escada mais perto DELA, nao de mim: na dragon lord ele descia na primeira que via, caia num buraco fechado
+-- a 94 quadrados da briga e ficava parado la. Sem caminho ate ela neste andar: sai pela escada mais perto e nao entra mais naquela
+local chegueiPor, semCaminho = nil, {}
+local pertoDele = { t = -1e9, l = {} }
+local function plano(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end
+local function marcarRuim(q, ms)
+  if not q then return end
+  for x = -2, 2 do for y = -2, 2 do escadaRuim[q.x + x .. "," .. q.y + y .. "," .. q.z] = now + ms end end
+end
+local function escadasJunto(m, z) -- as da tela grande em volta dele, no meu andar
+  if pertoDele.z ~= z or now - pertoDele.t > 6000 or plano(pertoDele, m) > 12 then
+    pertoDele = { t = now, x = m.x, y = m.y, z = z, l = {} }
+    for x = -32, 32 do for y = -32, 32 do
+      local q = { x = m.x + x, y = m.y + y, z = z }
+      local cor = g_map.getMinimapColor(q)
+      if cor >= 210 and cor <= 213 then table.insert(pertoDele.l, q) end
+    end end
+  end
+  return pertoDele.l
+end
+local naEscada = nil
+local function escadaPara(m, sair)
+  local p = pos()
+  for _ = 1, 3 do
+    local melhor, nota
+    for _, l in ipairs({ escadas(), not sair and escadasJunto(m, p.z) or {} }) do
+      for _, q in ipairs(l) do
+        if (escadaRuim[chaveDe(q)] or 0) < now and not Pala.ehPortal(q) then
+          local n = sair and perto(p, q) or plano(q, m) + perto(p, q) * 0.4
+          if not nota or n < nota then melhor, nota = q, n end
+        end
+      end
+    end
+    if not melhor then return false end
+    local k = chaveDe(melhor)
+    if not ultimaEscada or chaveDe(ultimaEscada.q) ~= k then ultimaEscada = { q = melhor, dz = not sair and (m.z > p.z and 1 or -1) or nil, t = now, ate = now + 8000 + perto(p, melhor) * 500 } end
+    if perto(p, melhor) == 0 then -- em cima dela e nao troquei de andar: nao e esta
+      naEscada = naEscada or now
+      if now - naEscada < 700 then return true end
+      naEscada, escadaRuim[k] = nil, now + 60000
+    else
+      naEscada = nil
+      if now < (ultimaEscada.ate or 0) and andar(melhor, 0, 200) then return true end
+      escadaRuim[k] = now + 30000
+    end
+  end
+  return false
+end
+local function direto(m)
+  local p = pos()
+  local k = math.floor(m.x / 4) .. "," .. math.floor(m.y / 4) .. "," .. m.z .. "|" .. math.floor(p.x / 8) .. "," .. math.floor(p.y / 8)
+  if (semCaminho[k] or 0) > now then return false end
+  if andar(m, 2, 200) then return true end
+  semCaminho[k] = now + 4000
+  return false
+end
+local paradoP, paradoT = nil, now
+local partir
 local function rastrear()
   local p = pos()
+  if not paradoP or perto(paradoP, p) > 0 or now - paradoT > 60000 then paradoP, paradoT = p, now end
+  if now - paradoT > 40000 and indoPara and not isInPz() then -- nada deu certo daqui: comeca de novo pela entrada
+    paradoP = nil
+    anota("parado 40 s em " .. chaveDe(p) .. ": entrando de novo")
+    if cfg.caca.reforco then return partir(indoPara) end
+    indoPara = nil
+    return mudar("ler", "sem caminho, procurando de novo")
+  end
   if zAntes and zAntes ~= p.z then -- troquei de andar: era para o lado certo?
-    if ultimaEscada and ultimaEscada.dz and (p.z - zAntes) * ultimaEscada.dz < 0 then for _, q in ipairs(escadas()) do if perto(p, q) <= 2 then escadaRuim[chaveDe(q)] = nil end end end
+    chegueiPor, naEscada = ultimaEscada and ultimaEscada.q, nil
+    if ultimaEscada and ultimaEscada.ate and ultimaEscada.dz and (p.z - zAntes) * ultimaEscada.dz < 0 then marcarRuim(ultimaEscada.q, 120000)
+    elseif ultimaEscada and ultimaEscada.dz and (p.z - zAntes) * ultimaEscada.dz < 0 then for _, q in ipairs(escadas()) do if perto(p, q) <= 2 then escadaRuim[chaveDe(q)] = nil end end end
     rumo, ultimaEscada, exivaEm = nil, nil, math.min(exivaEm, now - 1500)
   end
   zAntes = p.z
@@ -449,12 +517,17 @@ local function rastrear()
     if CaveBot.isOn() then CaveBot.setOff() end
     Pala.correrDireto(m)
     if perto(p, m) <= 14 and andar(m, 2, 30) then return end
+    if direto(m) then return end
     local l, k, kd = pontos[indoPara or Pala.huntAqui() or ""] or {}, nil, nil
     for i, q in ipairs(l) do if q.z == m.z and (not kd or perto(q, m) < kd) then k, kd = i, perto(q, m) end end
     if k and perto(p, l[k]) > 2 and pelaCave(l, k) then return end
-    if andar(m, 2, 80) then return end
-  elseif m and math.max(math.abs(m.x - p.x), math.abs(m.y - p.y)) <= 150 and trocarAndar({ dz = m.z > p.z and 1 or -1 }) then
+    if perto(p, m) > 4 and (chegueiPor or not k) and not Pala.donoDoPasso() then
+      marcarRuim(chegueiPor, 120000)
+      if escadaPara(m, true) then status = "sem caminho por aqui, saindo" return end
+    end
+  elseif m and plano(m, p) <= 150 and (escadaPara(m) or trocarAndar({ dz = m.z > p.z and 1 or -1 })) then
     status = "indo ajudar a nave, no outro andar"
+    Pala.correrDireto(ultimaEscada and ultimaEscada.q or m) -- bicho fechando a passagem: abre caminho
     if CaveBot.isOn() then CaveBot.setOff() end
     return
   end
@@ -473,6 +546,10 @@ local function rastrear()
       return
     end
     esperaDesde, esperou = nil, now
+  end
+  if now - paradoT > 7000 and chegueiPor and not isInPz() then -- cai num lugar fechado
+    marcarRuim(chegueiPor, 120000)
+    if escadaPara(p, true) then status = "sem caminho por aqui, saindo" return end
   end
   Pala.correrDireto(rumo and rumo.q)
   -- 60 s no rastro e nada (outro andar, volta grande): 25 s andando pelo caminho da propria cave, que passa por tudo, e depois rastro de novo
@@ -546,7 +623,7 @@ function Pala.cacaChegou()
   return true
 end
 local viagens, viagemEm = 0, -1e9
-local function partir(nome)
+partir = function(nome)
   viagens, viagemEm = viagens + 1, now
   if indoPara ~= nome then anota("indo para " .. nome) end
   indoPara, mudouEm = nome, now
