@@ -31,6 +31,13 @@ function Pala.bpsTudoAberto()
   end
   return dentro <= filhas
 end
+-- Recolher so o que esta expandido: recolher duas vezes seguidas estraga a altura guardada e a BP nao abriria mais direito com um clique
+function Pala.bpsRecolher(c)
+  local w = c and c.window
+  if not w then return end
+  local ok, on = pcall(function() return w:isOn() end)
+  if not (ok and on) then pcall(function() w:minimize() end) end
+end
 function Pala.temBackpackAberta() return #Pala.bpsAbertas() > 0 end -- a janela de um corpo nao conta
 function Pala.bpsLivre() return M and M.livre or 0 end -- lugares vazios na ultima busca completa
 function Pala.bpsGeracao(id) return geracao[id] or 0 end
@@ -99,7 +106,7 @@ function Pala.bpsFim(nome) -- fecha so o que EU abri
   saindo = { t = now }
   for id in pairs(M.abri) do
     if not M.manter then fechar(id) saindo[#saindo + 1] = id
-    else local c = porId(id) if c and c.window then pcall(function() c.window:minimize() end) end end -- aberta, mas recolhida: nao enche a tela
+    else Pala.bpsRecolher(porId(id)) end -- aberta, mas recolhida: nao enche a tela
   end
   M = nil
 end
