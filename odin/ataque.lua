@@ -230,8 +230,9 @@ macro(50, function()
       table.insert(aliados, { x = p.x - eu.x, y = p.y - eu.y })
       if not c:isPartyMember() then
         todosParty = false
-        for x = -1, 1 do -- fora da party daria caveira: folga de 1 sqm, porque ele tambem anda
-          for y = -1, 1 do if x ~= 0 or y ~= 0 then table.insert(aliados, { x = p.x - eu.x + x, y = p.y - eu.y + y }) end end
+        local g = ehPlayer and 1 or 2 -- em bicho da para folgar mais: um golpe nele fora da party prende todo mundo fora da PZ
+        for x = -g, g do -- fora da party daria caveira: folga, porque ele tambem anda
+          for y = -g, g do if x ~= 0 or y ~= 0 then table.insert(aliados, { x = p.x - eu.x + x, y = p.y - eu.y + y }) end end
         end
       end
       menorLvl, menorHp = math.min(menorLvl, Pala.lvlAliado(c:getName()) or 9999), math.min(menorHp, c:getHealthPercent())
@@ -248,6 +249,8 @@ macro(50, function()
   end
   local area = cfg.area and not (cfg.antiRed and stranger)
   if revide then area = cfg.area and not Pala.temInocente() end -- com alguem sem caveira na tela, so magia no alvo
+  -- saindo da hunt (ajudar, voltar, trocar): um golpe em char meu da PZ lock e a nave fica 40 s parada na porta
+  if area and #aliados > 0 and Pala.naveSaindo() then area = false end
   local reserva = final and 0 or Pala.reserva()
   -- player tambem e medido: a magia que mais tira vida de player no meu level fica sendo a escolhida
   local monstro = ehPlayer and "@player" or target:getName():lower()

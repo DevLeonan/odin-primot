@@ -305,22 +305,31 @@ local function pelaCave() -- true = correndo para a entrada; "perto" = daqui ja 
   return false
 end
 local semSaida = { t = -1e9 } -- a busca do caminho falhou daqui: refazer a cada meio segundo travava o client 0,5 s por vez e atrasava a cura
+local notouSaida, comoSai = -1e9, ""
+local function notar(como) -- a cada 3 s, por que ainda nao sai: sem isto so da para adivinhar
+  comoSai = como
+  if now - notouSaida < 3000 or not Pala.voltando() then return end
+  notouSaida = now
+  local p, e = pos(), chegadaPerto()
+  Pala.arquivo("saida.txt", txt(p) .. " entrada " .. (e and txt(e) .. " a " .. perto(p, e) or "-") .. " | " .. como .. (hasPzLock() and " | PZ LOCK" or "") .. (isInFight() and " | em luta" or "") .. " hp" .. hppercent())
+end
 function Pala.recuar()
   if isInPz() then return false end
   local alvo = chegadaPerto()
   revidar()
-  if alvo and Pala.esperarLock(perto(pos(), alvo)) then return true end
+  if alvo and Pala.esperarLock(perto(pos(), alvo)) then notar("parado na porta, PZ lock") return true end
   if now - recuoEm < 200 then return true end
   recuoEm = now
   if not alvo or perto(pos(), alvo) > 40 then
     local v = pelaCave()
-    if v == true then return true end
-    if not alvo then return false end
+    if v == true then notar("correndo pela cave") return true end
+    if not alvo then notar("sem caminho") return false end
   end
   if semSaida.p and semSaida.p.z == posz() and now - semSaida.t < semSaida.ms then return false end
   if perto(pos(), alvo) > 1 then naEscada = 0
   else
     naEscada = naEscada + 1
+    notar("na entrada, e aqui nao e PZ")
     if naEscada > 6 then return false end -- nao deu para trocar de andar: espera aqui, mas lutando
     -- chegou na escada: sobe/desce para a sala protegida, se der
     for _, d in ipairs({ { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 }, { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } }) do
@@ -330,7 +339,7 @@ function Pala.recuar()
     end
     return false
   end
-  if Pala.liso(alvo, { prec = 0, fixo = true, raio = 120, dono = "ida", evitar = evitar(alvo) }) then return true end -- foge correndo liso
+  if Pala.liso(alvo, { prec = 0, fixo = true, raio = 120, dono = "ida", evitar = evitar(alvo) }) then notar("correndo direto") return true end -- foge correndo liso
   if player:isWalking() then return true end
   if autoWalk(alvo, 120, { ignoreNonPathable = true, precision = 1, allowUnseen = true, allowOnlyVisibleTiles = false, ignoreCreatures = true }) then return true end
   cortado.direto = now -- em linha reta nao da: da proxima vez vai pela cave

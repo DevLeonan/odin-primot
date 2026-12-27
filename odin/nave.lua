@@ -920,6 +920,7 @@ function Pala.souAtacante()
   return false
 end
 function Pala.naveLider() return vivo(G.lider) end
+function Pala.naveSaindo() if Pala.voltando() then return true end local l = Pala.naveMC() and vivo(G.lider) return l and l.volta or false end
 -- o lider marcou um player e NAO e um dos 2 que batem: ele so aponta o alvo. Os escolhidos batem e ele ajuda
 local marcado
 function Pala.alvoMarcado()
