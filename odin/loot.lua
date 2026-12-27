@@ -402,11 +402,9 @@ end
 -- FAXINA: com a mochila principal cheia o loot cai nas de dentro, que ficam fechadas. De tempos em tempos abre cada uma, joga fora o que
 -- nao vende e fecha de novo. As que ja estavam abertas por voce ficam como estao
 local faxina, ultimaFaxina = nil, now - 300000 + 25000 -- a primeira, 25 s depois de carregar
-local function abertas() local l, n = {}, 0 for _, c in pairs(getContainers()) do l[c:getId()] = c n = n + 1 end return l, n end
 local function acabarFaxina()
-  local ab = abertas()
-  for _, x in ipairs(faxina.pilha) do if x.minha and ab[x.id] then pcall(function() g_game.close(ab[x.id]) end) end end
-  if faxina.jogados > 0 then anota("faxina: joguei fora " .. faxina.jogados .. " itens que o !sellall nao compra, em " .. faxina.abriu .. " mochilas") end
+  Pala.bpsFim("faxina")
+  if faxina.jogados > 0 then anota("faxina: joguei fora " .. faxina.jogados .. " itens que o !sellall nao compra") end
   faxina, ultimaFaxina = nil, now
 end
 function Pala.faxinaAgora()
@@ -421,43 +419,15 @@ macro(250, function()
   if faxina and jogou ~= antes then faxina.jogados = faxina.jogados + 1 end
   if not faxina then
     if tem or now - ultimaFaxina < 300000 or not Pala.temBackpackAberta() then return end
-    faxina = { fila = {}, pilha = {}, jogados = 0, abriu = 0, ini = now }
-    for _, c in pairs(getContainers()) do table.insert(faxina.fila, c:getId()) end
+    if Pala.bpsOcupado("faxina") then return end
+    faxina = { jogados = 0, ini = now }
     return
   end
   if now - faxina.ini > 150000 then return acabarFaxina() end
-  if tem or now - jogou < 700 or now - (faxina.espera or -1e9) < 450 then return end -- ainda jogando, ou acabei de mexer
-  local ab, quantas = abertas()
-  local x = faxina.pilha[#faxina.pilha]
-  if not x then
-    local id = table.remove(faxina.fila, 1)
-    if not id then return acabarFaxina() end
-    table.insert(faxina.pilha, { id = id, prox = 1 })
-    return
-  end
-  local c = ab[x.id]
-  if not c then -- ainda nao abriu, ou o servidor recusou
-    if not x.abri or now - x.abri > 2500 then table.remove(faxina.pilha) end
-    return
-  end
-  if x.minha and not x.olhei then x.olhei, faxina.espera = now, now return end -- acabou de abrir: o jogarUm ve o que tem dentro
-  local k = 0
-  for _, it in ipairs(c:getItems()) do -- a proxima mochila de dentro desta
-    if it:isContainer() then
-      k = k + 1
-      if k == x.prox then
-        x.prox = k + 1
-        if #faxina.pilha < 4 and faxina.abriu < 12 and quantas < 14 then
-          local id = g_game.open(it, nil)
-          faxina.abriu, faxina.espera = faxina.abriu + 1, now
-          if type(id) == "number" and id >= 0 then table.insert(faxina.pilha, { id = id, prox = 1, minha = true, abri = now }) end
-        end
-        return
-      end
-    end
-  end
-  if x.minha then pcall(function() g_game.close(c) end) faxina.espera = now end
-  table.remove(faxina.pilha)
+  if tem or now - jogou < 700 then return Pala.bpsSegurar("faxina") end -- ainda jogando fora o que tem nesta
+  if now - (faxina.passo or -1e9) < 450 then return end
+  faxina.passo = now
+  if Pala.bpsBusca("faxina", nil, { rapido = true }) ~= "procurando" then acabarFaxina() end
 end)
 
 -- ---------------------------------------------------------------- painel

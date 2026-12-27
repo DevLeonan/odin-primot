@@ -19,28 +19,26 @@ local function precisa(min) return min < cfg.staminaMin * 60 end
 cfg.staminaItem = nil -- a versao antiga "aprendia" o item e podia aprender errado: ai achava que tinha potion e nunca comprava
 local function tenho() for _, id in ipairs(POTION) do if itemAmount(id) > 0 then return id end end end
 local function quantas() local n = 0 for _, id in ipairs(POTION) do n = n + itemAmount(id) end return n end
--- POTION ESCONDIDA: a mochila de dentro fechada nao aparece para o client, mas o servidor acha o item em qualquer mochila quando a gente
--- "usa pelo id", como uma hotkey. Entao antes de viajar ou comprar ele SEMPRE tenta usar uma assim. So compra se a stamina nao subiu
-local cega = { fim = -1e9 } -- { ini, passo, t, st, fim = quando terminei sem achar nenhuma }
-local function procurando() -- true: ainda estou tentando usar uma escondida
-  if not precisa(stamina()) then cega = { fim = -1e9 } return false end
-  if now - cega.fim < 600000 then return false end
-  if not cega.ini then cega = { ini = now, passo = 0, t = -1e9, st = stamina(), fim = -1e9 } end
-  if stamina() > cega.st + 30 then -- achou e bebeu
-    Pala.arquivo("piloto.txt", "stamina: usei uma que estava guardada em outra mochila, agora " .. math.floor(stamina() / 60) .. "h")
-    cega = { fim = -1e9 }
-    return precisa(stamina())
-  end
-  if now - cega.t < 2500 then return true end
-  if cega.passo >= #POTION * 2 then cega = { fim = now } return false end
-  cega.passo, cega.t = cega.passo + 1, now
-  g_game.useInventoryItem(POTION[(cega.passo - 1) % #POTION + 1])
-  return true
+-- POTION ESCONDIDA: com a mochila principal cheia ela cai numa BP de dentro, e BP fechada nao aparece para o client. Antes de viajar, de comprar
+-- e depois de comprar, abre TODAS, uma por uma. Ja comprou 2 seguidas (10kk cada) porque a primeira caiu numa fechada
+local busca = { fim = -1e9 } -- { fim = quando acabei de olhar tudo sem achar, ok = abri todas mesmo, livre = lugares vazios }
+local uso, bebidas = nil, 0 -- uso = { t, n = quantas tinha, st = stamina antes }
+local function temPotion(c) for _, x in ipairs(c:getItems()) do if table.contains(POTION, x:getId()) then return true end end end
+local function esquecer() busca = { fim = -1e9 } Pala.bpsFim("stamina") end
+local function procurando() -- true: ainda abrindo as BPs
+  if not precisa(stamina()) then if busca.fim > 0 then esquecer() end return false end
+  if now - busca.fim < 600000 then return false end
+  if Pala.emPvp or Pala.revidando() then return true end
+  local r = Pala.bpsBusca("stamina", temPotion)
+  if r == "procurando" or r == "achei" then return true end
+  busca = { fim = now, ok = r == "nao tem", livre = Pala.bpsLivre(), por = Pala.bpsMotivo() }
+  Pala.bpsFim("stamina")
+  return false
 end
 function Pala.staminaLimite() local d = cfg.staminaDia return type(d) == "table" and d.d == os.date("%d/%m") and d.n >= cfg.staminaMaxDia end -- ja gastou o que podia hoje
 function Pala.staminaEstoque() -- 0 = com certeza nao tenho
   local n = quantas()
-  return n > 0 and n or cfg.staminaAuto and precisa(stamina()) and now - cega.fim >= 600000 and 1 or 0
+  return n > 0 and n or cfg.staminaAuto and precisa(stamina()) and now - busca.fim >= 600000 and 1 or 0
 end
 
 -- voce mostra a alavanca uma vez: aperta o botao e clica nela
@@ -59,20 +57,20 @@ end)
 -- alguem precisa e da para resolver?
 function Pala.staminaPrecisa()
   if not alavanca() or now < (Pala.staminaFalhou or -1) then return false end
-  if precisa(stamina()) then return not tenho() and now - cega.fim < 600000 and compradasHoje() < cfg.staminaMaxDia end -- so viaja depois de procurar uma escondida
+  if precisa(stamina()) then return not tenho() and now - busca.fim < 600000 and compradasHoje() < cfg.staminaMaxDia end -- so viaja depois de procurar uma escondida
   for _, s in ipairs(Pala.naveEstados()) do if s.stam and precisa(s.stam) and (s.stp or 0) == 0 and not s.stlim then return true end end
   return false
 end
 
 -- com a potion na bp nao precisa viajar nem comprar. UMA por vez, e so abaixo do limite: depois de usar espera a stamina subir
-local uso, bebidas = nil, 0 -- uso = { t, n = quantas tinha, st = stamina antes }
 local function beber()
   if not precisa(stamina()) then return false end
   local id = tenho()
+  Pala.bpsSegurar("stamina")
   if uso then
     if stamina() > uso.st + 30 then uso = nil return true end -- subiu: se ainda falta, a proxima volta usa outra
     if quantas() < uso.n and now - uso.t < 30000 then return true end -- ja bebeu, o servidor ainda nao avisou a stamina nova
-    if now - uso.t < 4000 then return true end
+    if now - uso.t < 10000 then return true end -- ja cliquei: nao clica de novo antes de ter certeza de que nao pegou
   end
   if not id then return false end
   uso = { t = now, n = quantas(), st = stamina() }
@@ -372,7 +370,7 @@ local function dinheiro()
   end
   return false
 end
-local function acabou() c, pede = nil, nil cfg.staminaCompra = nil Pala.avisarPresenca() end
+local function acabou() if not (c and c.conferir) then cfg.staminaCompra = nil end c, pede = nil, nil Pala.avisarPresenca() end -- parou no meio de uma compra: lembra dela por 15 min
 local function demorou() -- pedi gold e nao veio: 4 min (o char rico pode estar vindo da hunt), ou 40 s se ninguem tem
   return pede ~= nil and c.pediu ~= nil and (now - c.pediu > 240000 or now - c.pediu > 40000 and not alguemTem(pede.valor))
 end
@@ -381,12 +379,13 @@ local function comprar() -- true quando acabou (deu certo ou desistiu)
   if not c then
     if not precisa(stamina()) then return true end
     c = { t = now, puxadas = 0, min = stamina() }
+    esquecer() -- antes de gastar 10kk olha todas as BPs de novo, agora
     local x = cfg.staminaCompra -- o bot recarregou no meio de uma compra: confere ela antes de puxar outra vez
     if type(x) == "table" and os.time() - (x.ts or 0) < 900 then c.conferir, c.antes, c.puxou, c.puxadas = now, x.saldo, now - 1500, 1 end
     Pala.arquivo("piloto.txt", "stamina " .. math.floor(stamina() / 60) .. "h: comprando, " .. quantas() .. " na bp" .. (c.conferir and ", conferindo a compra anterior" or ""))
   end
   if not precisa(stamina()) then -- passou do limite: acabou, mesmo se sobrou potion na bp
-    Pala.arquivo("piloto.txt", "stamina agora " .. math.floor(stamina() / 60) .. "h")
+    Pala.arquivo("piloto.txt", "stamina agora " .. math.floor(stamina() / 60) .. "h" .. (resposta and ". Servidor: " .. resposta or ""))
     acabou()
     return true
   end
@@ -398,7 +397,7 @@ local function comprar() -- true quando acabou (deu certo ou desistiu)
     say("!templo")
     return
   end
-  if semGold or now - c.t > 100000 and not pede or demorou() or (c.puxadas >= 3 or (c.compradas or 0) >= 6) and not c.conferir and now - (c.puxou or 0) > 3000 or c.perdida then
+  if semGold or now - c.t > 100000 and not pede or demorou() or (c.puxadas >= 2 or (c.compradas or 0) >= 6) and not c.conferir and now - (c.puxou or 0) > 3000 or c.perdida then
     local h = c.perdida and 6 or 1 -- pagou e a potion nao apareceu: nao arrisca pagar de novo tao cedo
     Pala.staminaFalhou = now + h * 3600000
     cfg.staminaTenta = os.time() + h * 3600 -- lembra mesmo se o bot recarregar
@@ -413,27 +412,43 @@ local function comprar() -- true quando acabou (deu certo ou desistiu)
     return
   end
   if uso and now - uso.t < 30000 and quantas() < uso.n and stamina() <= uso.st + 30 then return end -- acabei de beber: espera a stamina subir
-  if c.conferir and now - c.conferir > 1000 and not c.procurei then c.procurei, cega = true, { fim = -1e9 } end -- a que comprei pode ter caido na mochila de dentro
+  if c.conferir and now - c.conferir > 1000 and not c.procurei then c.procurei, c.olhadas = now, 0 esquecer() end -- a que comprei cai na BP que tiver lugar: olha todas
   if procurando() then return end
+  if c.conferir and c.procurei and busca.fim > c.procurei and c.vistaEm ~= busca.fim then -- terminei de olhar todas e ela nao esta em nenhuma
+    c.vistaEm, c.olhadas = busca.fim, c.olhadas + 1
+    c.certeza = (c.certeza or 0) + (busca.ok and 1 or 0)
+  end
+  if c.conferir and c.olhadas and c.olhadas < 3 then -- o servidor pode demorar: olha 3 vezes antes de concluir qualquer coisa
+    if now - busca.fim > 2500 then esquecer() end
+    return
+  end
   if not c.conferir and compradasHoje() >= cfg.staminaMaxDia then
     Pala.arquivo("piloto.txt", "stamina: ja comprei " .. compradasHoje() .. " hoje, nao compro mais")
     acabou()
     return true
   end
-  if not Pala.temBackpackAberta() then -- com a bp fechada nao da para saber se ja tenho uma
-    if now - (c.abriu or -1e9) > 1500 and getBack() then c.abriu = now g_game.open(getBack()) end
-    if now - c.t < 12000 then return end
+  if not c.conferir and (not busca.ok or busca.livre <= 0) then -- nao consegui abrir todas, ou nao tem lugar para a potion cair: nao gasta os 10kk
+    c.tentei = (c.tentei or 0) + 1
+    if not busca.ok and c.tentei < 4 then esquecer() return end
+    local por = busca.ok and "TODAS as BPs estao cheias" or "nao consegui abrir todas as BPs (" .. tostring(busca.por) .. ")"
+    Pala.arquivo("piloto.txt", "stamina: nao comprei, " .. por)
+    Pala.aviso("Stamina: " .. por .. ". Nao comprei para nao perder os 10kk. Tento de novo em 30 min.", "perigo")
+    Pala.staminaFalhou, cfg.staminaTenta = now + 1800000, os.time() + 1800
+    acabou()
+    return true
   end
   -- UMA compra so: puxou a alavanca, espera a potion. Nao apareceu? Pergunta o saldo: se os 10kk sairam, ja comprou e NUNCA puxa de novo
   if c.conferir then
-    if now - c.conferir < 3000 then return end
-    if saldoEm < c.conferir + 2500 then
-      if now - c.conferir < 20000 then verSaldo() return end
+    -- o saldo sozinho nao prova nada: em 27/12 o banco respondeu o valor velho e ele puxou de novo. Para puxar outra vez precisa de tudo junto:
+    -- 3 olhadas em todas as BPs, saldo pedido bem depois da puxada e igual, e nenhuma outra puxada nesta compra
+    if saldoEm < math.max(c.conferir + 12000, busca.fim) then
+      if now - c.conferir < 60000 then verSaldo() return end
       c.perdida = "sem resposta do banco"
     elseif c.antes and saldo and saldo <= c.antes - PRECO * 0.5 then
       if now - c.conferir < 15000 then return end -- cobrou: da mais um tempo para a potion aparecer na bp
       c.perdida = "o servidor cobrou, mas nao achei a potion na bp"
-    else c.conferir, cfg.staminaCompra = nil, nil end -- nao cobrou: a alavanca nao pegou, pode puxar
+    elseif c.puxadas >= 2 or (c.certeza or 0) < 3 or not (c.antes and saldo and saldo >= c.antes) then c.perdida = "nao tenho certeza se cobrou"
+    else c.conferir, c.procurei, c.olhadas, c.certeza, cfg.staminaCompra = nil, nil, nil, nil, nil end -- nao cobrou mesmo: a alavanca nao pegou, pode puxar
     if c.perdida then resposta = c.perdida anotarCompra() end
     return
   end
@@ -458,6 +473,7 @@ local function comprar() -- true quando acabou (deu certo ou desistiu)
   local x = tile and tile:getTopUseThing()
   if x then
     c.puxou, c.puxadas, c.conferir, c.antes, c.procurei, c.stPux, resposta = now, c.puxadas + 1, now, saldo, nil, stamina(), nil
+    c.olhadas, c.certeza, c.t = nil, nil, now
     cfg.staminaCompra = { ts = os.time(), saldo = saldo }
     saveConfig() -- se o bot recarregar agora, ele sabe que ja puxou
     Pala.arquivo("piloto.txt", "stamina: puxei a alavanca, saldo " .. tostring(saldo))

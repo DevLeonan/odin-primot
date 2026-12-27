@@ -270,12 +270,12 @@ local function lugarPara(it) -- onde guardar: monte igual, espaco livre, dentro 
   local bps = mochilas()
   for _, b in ipairs(bps) do
     for i, x in ipairs(b.c:getItems()) do
-      local k = "m" .. b.id .. ":" .. i .. ":" .. it:getId() .. ":" .. it:getCount()
+      local k = "m" .. b.id .. "." .. Pala.bpsGeracao(b.id) .. ":" .. i .. ":" .. it:getId() .. ":" .. it:getCount()
       if it:isStackable() and x:getId() == it:getId() and x:getCount() + it:getCount() <= 100 and not f[k] then return b.c:getSlotPosition(i - 1), k end
     end
   end
   for _, b in ipairs(bps) do
-    local k = "l" .. b.id .. ":" .. b.c:getItemsCount()
+    local k = "l" .. b.id .. "." .. Pala.bpsGeracao(b.id) .. ":" .. b.c:getItemsCount()
     if b.c:getItemsCount() < b.c:getCapacity() and not f[k] then return b.c:getSlotPosition(b.c:getItemsCount()), k end
   end
   for _, b in ipairs(bps) do -- BP fechada dentro de outra: soltar o item em cima dela guarda la dentro, sem abrir
@@ -284,20 +284,22 @@ local function lugarPara(it) -- onde guardar: monte igual, espaco livre, dentro 
       if x:isContainer() and x:isPickupable() and not f[k] then return b.c:getSlotPosition(i - 1), k end
     end
   end
-  if now - (corpo.abriBp or -1e9) < 1000 then return "abrindo" end
-  for _, b in ipairs(bps) do -- todas cheias neste nivel: abre uma por uma e olha o que tem dentro delas
-    for i, x in ipairs(b.c:getItems()) do
-      local k = "a" .. b.id .. ":" .. i .. ":" .. x:getId()
-      if x:isContainer() and x:isPickupable() and not f[k] and #bps < 14 then f[k], corpo.abriBp = true, now g_game.open(x, nil) return "abrindo" end
+  -- nenhuma das que vejo serviu: abre todas, uma por uma, inclusive as de dentro das de dentro, ate achar lugar
+  local nome = "loot" .. (it:isStackable() and it:getId() or "")
+  if corpo.busca ~= nome then Pala.bpsFim(corpo.busca) corpo.busca = nome end
+  local r = Pala.bpsBusca(nome, function(c, id)
+    if c:getItemsCount() < c:getCapacity() and not f["l" .. id .. "." .. Pala.bpsGeracao(id) .. ":" .. c:getItemsCount()] then return true end
+    if it:isStackable() then
+      for i, x in ipairs(c:getItems()) do
+        if x:getId() == it:getId() and x:getCount() + it:getCount() <= 100 and not f["m" .. id .. "." .. Pala.bpsGeracao(id) .. ":" .. i .. ":" .. it:getId() .. ":" .. it:getCount()] then return true end
+      end
     end
-  end
-  if #bps == 0 and getBack() and (corpo.bp or 0) < 4 then corpo.bp, corpo.abriBp = (corpo.bp or 0) + 1, now g_game.open(getBack()) return "abrindo" end
+  end)
+  if r == "procurando" or r == "achei" then return "abrindo" end
 end
 local function pegarLoot() -- true = acabou
   if not corpo then
-    corpo = { t = now, abri = -1e9, vezes = 0, peguei = {}, falhou = {}, larguei = {}, antes = {} }
-    for id in pairs(getContainers()) do corpo.antes[id] = true end
-    if #mochilas() == 0 then corpo.antes.nada = true end
+    corpo = { t = now, abri = -1e9, vezes = 0, peguei = {}, falhou = {}, larguei = {} }
   end
   if now - corpo.t > 60000 or corpo.vazio and now - corpo.vazio > 600 then return true end
   local onde = luta and luta.onde
@@ -573,10 +575,8 @@ macro(200, function()
     for id, q in pairs(corpo and corpo.peguei or {}) do l[#l + 1] = id .. "x" .. q end
     anota("loot guardado: " .. (#l > 0 and table.concat(l, ", ") or "nada no corpo") .. (corpo and corpo.cheia and " (faltou lugar em todas as BPs)" or ""))
     if corpo and corpo.cheia then Pala.aviso("BOSSES: TODAS as suas BPs estao cheias. Ficou loot no corpo de " .. alvo.nome .. ".", "perigo") end
-    for id, c in pairs(getContainers()) do -- fecha o corpo e as BPs que eu abri para procurar lugar
-      local it = c:getContainerItem()
-      if it and (not it:isPickupable() or corpo and not corpo.antes[id] and not corpo.antes.nada) then g_game.close(c) end
-    end
+    for _, c in pairs(getContainers()) do local it = c:getContainerItem() if it and not it:isPickupable() then g_game.close(c) end end -- fecha o corpo
+    if corpo and corpo.busca then Pala.bpsFim(corpo.busca) end -- e as BPs que eu abri para procurar lugar
     corpo = nil
     return mudar("sair")
   end

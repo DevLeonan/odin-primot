@@ -63,7 +63,7 @@ macro(1000, function()
 end)
 
 macro(3000, function()
-  if not cfg.stamina or stamina() >= cfg.staminaH * 60 then return end
+  if not cfg.stamina or cfg.staminaAuto or stamina() >= cfg.staminaH * 60 then return end
   local item = findItem(11372) or findItem(11588) -- Full (infinito) primeiro
   if item then g_game.useWith(item, player) end
 end)
