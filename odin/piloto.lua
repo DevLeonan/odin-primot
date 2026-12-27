@@ -253,8 +253,9 @@ end)
 -- ---------------------------------------------------------------- decisoes durante a hunt
 local ultimaPos, paradoDesde, killsVistos, tentou = nil, now, 0, false
 local trocaPara, trocaEm = nil, 0
+local travou = { n = 0 } -- vezes seguidas que travei na mesma hunt sem matar nada
 macro(1000, function()
-  if tarefa or Pala.indo() or Pala.medindo() or Pala.cacaAtiva() or CaveBot.isOff() or Pala.noTemplo() or Pala.revidando() then
+  if tarefa or Pala.indo() or Pala.medindo() or Pala.cacaAtiva() or CaveBot.isOff() or Pala.noTemplo() or Pala.revidando() or Pala.emPvp then
     ultimaPos, paradoDesde, tentou = nil, now, false
     return
   end
@@ -293,6 +294,10 @@ macro(1000, function()
   local parado = now - paradoDesde
   if parado >= 90000 then
     paradoDesde = now
+    local h, k = selecionada(), Pala.kills or 0
+    if travou.h ~= h or travou.k ~= k then travou = { h = h, k = k, n = 0 } end
+    travou.n = travou.n + 1
+    if travou.n >= 3 and temRota then travou = { n = 0 } Pala.huntMarcarVazia(h) end -- 3 vezes no mesmo lugar: insistir nao adianta
     Pala.voltarTemplo("travado em " .. p.x .. "," .. p.y .. "," .. p.z, temRota and "cave" or "parar")
   elseif parado >= 20000 and not tentou then
     tentou = true
@@ -323,6 +328,7 @@ end)
 
 local avisouGuarda = false
 local caveAntes, offDesde, tentativa, ultimaKill, killsAntes = nil, nil, 0, now, -1
+local viuBicho, semMatar = now, {} -- ultima vez que tive alvo; quantas vezes seguidas sai de cada hunt sem matar
 macro(1000, function()
   if Pala.naveMC() then caveAntes, offDesde = nil, nil return end -- na nave quem manda e o lider
   local ligado = CaveBot.isOn()
@@ -335,7 +341,7 @@ macro(1000, function()
   end
   caveAntes = ligado
 
-  if ocupado or not cfg.afk or hppercent() <= 0 then offDesde, ultimaKill = nil, now return end
+  if ocupado or not cfg.afk or hppercent() <= 0 then offDesde, ultimaKill, viuBicho = nil, now, now return end
   if ligado then
     offDesde, tentativa, avisouGuarda = nil, 0, false
     -- ligado em outra area protegida (loja, treino, entrada de hunt) e parado: vai pelo templo
@@ -343,9 +349,22 @@ macro(1000, function()
       return Pala.voltarTemplo("CaveBot ligado fora da hunt", "cave")
     end
     -- andando mas sem matar nada por 8 min: caminho errado ou cave vazia
-    if (Pala.kills or 0) ~= killsAntes then killsAntes, ultimaKill = Pala.kills or 0, now end
+    if (Pala.kills or 0) ~= killsAntes then
+      if killsAntes >= 0 then semMatar = {} end
+      killsAntes, ultimaKill = Pala.kills or 0, now
+    end
+    if Pala.emPvp or Pala.revidando() then viuBicho, ultimaKill = now, now end -- briga nao e hunt vazia
+    if Pala.alvo() or TargetBot.isOff() or isInPz() then viuBicho = now end
+    if now - math.max(viuBicho, ultimaKill) > 240000 and cfg.rotas[selecionada()] then -- 4 min andando e nem um alvo: nao tem bicho aqui
+      viuBicho, ultimaKill = now, now
+      Pala.huntMarcarVazia(selecionada())
+      return Pala.voltarTemplo("4 min sem achar bicho", "cave")
+    end
     if now - ultimaKill > 480000 and cfg.rotas[selecionada()] then
       ultimaKill = now
+      local h = selecionada()
+      semMatar[h] = (semMatar[h] or 0) + 1
+      if semMatar[h] >= 2 then semMatar[h] = nil Pala.huntMarcarVazia(h) end -- ja voltei uma vez e deu na mesma
       Pala.voltarTemplo("8 min sem matar nada", "cave")
     end
     return

@@ -259,6 +259,8 @@ end
 function Pala.taskEspera() return false end
 function Pala.huntMatando() return false end
 function Pala.huntBarrada() return false end
+function Pala.huntVazia() return false end
+function Pala.huntMarcarVazia() end
 function Pala.bossando() return false end -- fazendo os bosses da Boss Room (boss.lua)
 function Pala.bossSala() return false end -- dentro da sala de um boss
 function Pala.bossSegura() end

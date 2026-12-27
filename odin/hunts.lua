@@ -22,6 +22,22 @@ for _, h in ipairs(HUNTS) do POR[h[1]] = h end
 if type(cfg.medidas) ~= "table" then cfg.medidas = {} end
 if type(cfg.cheias) ~= "table" then cfg.cheias = {} end
 if type(cfg.perigo) ~= "table" then cfg.perigo = {} end
+if type(cfg.vazias) ~= "table" then cfg.vazias = {} end
+-- HUNT VAZIA. Issavi: os bichos ficam escondidos e o caminho nunca chega neles (medida duas vezes, zero mortes). O piloto nao vai mais la.
+-- Qualquer outra em que eu fique minutos sem achar bicho sai da lista por um tempo, senao eu voltava ao templo e entrava nela de novo, sem fim
+local ESCONDIDA = { issavi_lamassu = true }
+function Pala.huntVazia(nome) return nome ~= nil and (tonumber(cfg.vazias[nome]) or 0) > os.time() end
+local function semBicho(nome) return Pala.huntVazia(nome) or ESCONDIDA[nome] and (cfg.autoCave or cfg.insistir ~= nome) or false end
+function Pala.huntMarcarVazia(nome)
+  if not POR[nome] then return end
+  local m = cfg.medidas[nome]
+  local deu = not ESCONDIDA[nome] and m and m.motivo == "ok" and (m.expH or 0) > 0 -- ja cacei bem nela: deve ser outro grupo limpando. Volta a valer logo
+  cfg.vazias[nome] = os.time() + (deu and 3600 or 86400)
+  if cfg.insistir == nome then cfg.insistir = nil end
+  Pala.arquivo("piloto.txt", nome .. " vazia: nao volto la por " .. (deu and "1 h" or "24 h"))
+  Pala.aviso(POR[nome][2] .. " esta vazia: vou para outra hunt.", "perigo")
+  saveConfig()
+end
 if cfg.evitarCheia == nil then cfg.evitarCheia = true end
 if cfg.focoHunt ~= "exp" and cfg.focoHunt ~= "gold" and cfg.focoHunt ~= "meio" then cfg.focoHunt = "meio" end
 if type(cfg.trocaMin) ~= "number" then cfg.trocaMin = 60 end
@@ -124,7 +140,7 @@ function Pala.huntBarrar(nome, quantos)
 end
 local function falhou(m) return m ~= nil and (m.motivo == "forte demais" or m.motivo == "MORREU") end
 function Pala.podeHunt(nome)
-  if barrada(nome) then return false end
+  if barrada(nome) or semBicho(nome) then return false end
   local nivel, f = forca()
   local m, p = cfg.medidas[nome], cfg.perigo[nome]
   if p and not eraMenor(p.tam) and (p.n >= 2 or f < 1 and POR[nome][3] > nivel) and lvl() < p.lvl + 25 then return false end -- o desconto da nave nao vale para onde ela mesma ja morreu
@@ -177,7 +193,7 @@ function Pala.huntAqui(onde)
   return melhor
 end
 local function livre(nome)
-  return math.max(cfg.cheias[nome] or 0, tonumber(pkHunts()[nome]) or 0) < os.time() and not Pala.huntDeOutroMeu(nome) -- outro char seu ja esta la
+  return not semBicho(nome) and math.max(cfg.cheias[nome] or 0, tonumber(pkHunts()[nome]) or 0) < os.time() and not Pala.huntDeOutroMeu(nome) -- outro char seu ja esta la
 end
 
 -- a hunt que este grupo mais quer, e quanto ele perde por hora (gold ou exp, conforme o foco) se ficar com a segunda.
@@ -310,6 +326,7 @@ end)
 -- FICA NA HUNT. So troca em dois casos: mataram um dos nossos nela, ou o level liberou uma hunt melhor que antes nao dava.
 -- huntNivel: o maior level em que a hunt ja foi escolhida. huntLivre: voce mexeu no foco ou no automatico, ou acabou um teste: escolhe de novo
 if not cfg.huntFicaV1 then cfg.huntFicaV1, cfg.evitarCheia = true, false end
+if not cfg.huntDesde then cfg.huntDesde = os.time() end -- primeira carga: sem isto a regra dos 30 min achava que eu estava aqui ha anos
 function Pala.escolherDeNovo() cfg.huntLivre = os.time() end
 function Pala.huntNova(nome) -- o level que ela pede eu ainda nao tinha
   local nivel, f = forca()
@@ -323,7 +340,7 @@ function Pala.huntReserva(a)
   local m, topo = nil, nil
   for _, h in ipairs(HUNTS) do
     local nome, min = h[1], h[3]
-    if nome ~= a and cfg.rotas[nome] and not Pala.huntDeOutroMeu(nome) then
+    if nome ~= a and cfg.rotas[nome] and not semBicho(nome) and not Pala.huntDeOutroMeu(nome) then
       local nota = barrada(nome) and 5e4 - min or livre(nome) and (min <= lvl() * (freio()) * 0.7 and 1e6 + min or 5e5 - min) or 1e5 - min
       if not topo or nota > topo then m, topo = nome, nota end
     end
@@ -373,6 +390,7 @@ end
 function Pala.nomeDaHunt(nome) return POR[nome] and POR[nome][2] or tostring(nome) end
 function Pala.irParaHunt(nome)
   if not cfg.rotas[nome] then return Pala.aviso("Essa hunt nao tem caminho gravado.") end
+  cfg.vazias[nome] = nil -- voce mandou: tento de novo
   if not Pala.podeHunt(nome) then Pala.aviso("Cuidado: recomendado level " .. Pala.levelDaHunt(nome) .. "+.", "perigo") end
   if cfg.autoCave then
     cfg.autoCave = false
@@ -402,6 +420,7 @@ macro(300, function()
     vista = a
     if a ~= Pala.caveMinha and not Pala.medindo() and not Pala.explorando() and not Pala.bossando() then
       Pala.caveMinha, cfg.insistir = a, a
+      if a then cfg.vazias[a] = nil end
       if cfg.autoCave then cfg.autoCave = false Pala.refresh("autoCave") end
       Pala.arquivo("piloto.txt", "voce escolheu a hunt " .. tostring(a))
       Pala.aviso("Hunt fixada: " .. (POR[a] and POR[a][2] or tostring(a)) .. ". Para o automatico, ligue Melhor hunt sozinho.", "ok")
