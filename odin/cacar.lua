@@ -312,19 +312,6 @@ local function escadas()
   end end
   return escadasVistas
 end
-local function trocarAndar(r)
-  local p, melhor, nota = pos(), nil, nil
-  for _, q in ipairs(escadas()) do
-    if (escadaRuim[chaveDe(q)] or 0) < now then
-      local n = perto(p, q) + (r.g and not bate({ p = p, g = r.g, min = 0, max = 1e9 }, q) and 25 or 0)
-      if not nota or n < nota then melhor, nota = q, n end
-    end
-  end
-  if not melhor then return false end
-  if not ultimaEscada or chaveDe(ultimaEscada.q) ~= chaveDe(melhor) then ultimaEscada = { q = melhor, dz = r.dz, t = now } end
-  if now - ultimaEscada.t > 12000 or not andar(melhor, 0, 80) then escadaRuim[chaveDe(melhor)] = now + 60000 end
-  return true
-end
 -- os pontos da cave viram um mapa: cada um liga no seguinte e nos que ficam do lado (a volta costuma passar duas vezes no mesmo lugar).
 -- caminhos(l, i): de quantos sqm e o caminho do ponto i ate cada outro, e por onde passa
 local function caminhos(l, i)
@@ -406,6 +393,48 @@ local function melhorPonto(l)
   end
   return melhor
 end
+-- a cave sabe onde troca de andar: vai por la, em vez da escada mais perto
+local passagemRuim, noPeDela = {}, nil
+local function pelaEscada(dz)
+  local nome = indoPara or Pala.huntAqui() or ""
+  local l, p = pontos[nome] or {}, pos()
+  local i = maisPerto(l)
+  if not i then return false end
+  local d, k, kb = caminhos(l, i).d, nil, nil
+  for a = 1, #l do
+    for _, b in ipairs({ a % #l + 1, (a - 2) % #l + 1 }) do
+      local x, y = l[a], l[b]
+      if x.z == p.z and (y.z - p.z) * dz > 0 and math.max(math.abs(x.x - y.x), math.abs(x.y - y.y)) <= 12 and (passagemRuim[chaveDe(x)] or 0) < now and (not k or (d[a] or 900) < (d[k] or 900)) then k, kb = a, b end
+    end
+  end
+  if not k then return false end
+  if perto(p, l[k]) > 7 then noPeDela = nil return pelaCave(l, k) or pelaCave(l, k) end
+  noPeDela = noPeDela or now
+  if now - noPeDela > 12000 then passagemRuim[chaveDe(l[k])], noPeDela = now + 60000, nil return false end
+  local q
+  for _, e in ipairs(escadas()) do
+    if not Pala.ehPortal(e) and (escadaRuim[chaveDe(e)] or 0) < now and perto(e, l[k]) <= 9 and (not q or perto(e, { x = l[kb].x, y = l[kb].y, z = e.z }) < perto(q, { x = l[kb].x, y = l[kb].y, z = q.z })) then q = e end
+  end
+  if not q then return perto(p, l[k]) > 1 and andar(l[k], 1, 24) or false end
+  if not ultimaEscada or chaveDe(ultimaEscada.q) ~= chaveDe(q) then ultimaEscada = { q = q, dz = dz, t = now } end
+  if andar(q, 0, 30) then return true end
+  escadaRuim[chaveDe(q)] = now + 15000
+  return false
+end
+local function trocarAndar(r)
+  if pelaEscada(r.dz) then return true end
+  local p, melhor, nota = pos(), nil, nil
+  for _, q in ipairs(escadas()) do
+    if (escadaRuim[chaveDe(q)] or 0) < now and not Pala.ehPortal(q) then -- o portal de saida da hunt tem a cor de escada: pisava nele e ia parar na sala dos teleportes
+      local n = perto(p, q) + (r.g and not bate({ p = p, g = r.g, min = 0, max = 1e9 }, q) and 25 or 0)
+      if not nota or n < nota then melhor, nota = q, n end
+    end
+  end
+  if not melhor then return false end
+  if not ultimaEscada or chaveDe(ultimaEscada.q) ~= chaveDe(melhor) then ultimaEscada = { q = melhor, dz = r.dz, t = now } end
+  if now - ultimaEscada.t > 12000 or not andar(melhor, 0, 80) then escadaRuim[chaveDe(melhor)] = now + 60000 end
+  return true
+end
 local function rastrear()
   local p = pos()
   if zAntes and zAntes ~= p.z then -- troquei de andar: era para o lado certo?
@@ -424,6 +453,10 @@ local function rastrear()
     for i, q in ipairs(l) do if q.z == m.z and (not kd or perto(q, m) < kd) then k, kd = i, perto(q, m) end end
     if k and perto(p, l[k]) > 2 and pelaCave(l, k) then return end
     if andar(m, 2, 80) then return end
+  elseif m and math.max(math.abs(m.x - p.x), math.abs(m.y - p.y)) <= 150 and trocarAndar({ dz = m.z > p.z and 1 or -1 }) then
+    status = "indo ajudar a nave, no outro andar"
+    if CaveBot.isOn() then CaveBot.setOff() end
+    return
   end
   perguntar(2300)
   -- a nave vai junta: alguem ficou para tras, espera um pouco (3 s; 10 s se ficou bem longe) e so volta a esperar 6 s depois
@@ -586,6 +619,31 @@ local function guardar()
   end
 end
 
+-- FORA DA HUNT: pisei num portal, fui empurrado ou segui ele para fora. Procurar com exiva daqui nao leva a nada: ele ficava repetindo exiva na
+-- sala dos teleportes, e depois "de guarda" la mesmo, com a outra nave apanhando
+local foraEm
+local function longeDela(nome)
+  local p, r, m = pos(), cfg.rotas[nome], 1e9
+  local function ver(x, y) m = math.min(m, math.max(math.abs(x - p.x), math.abs(y - p.y))) end
+  local f = type(r) == "table" and r[#r]
+  if f then ver(f.nx or f.x, f.ny or f.y) end
+  for _, q in ipairs(pontos[nome] or {}) do ver(q.x, q.y) end
+  return m < 1e9 and m > 150
+end
+local function voltarParaEla()
+  local r = ultima(8000)
+  if (fase ~= "rastrear" and fase ~= "guarda") or not indoPara or Pala.revidando() or Pala.voltando() or Pala.indo() or Pala.noTemplo() or not longeDela(indoPara)
+    or r and r.max <= 110 then foraEm = nil return false end -- perto dele: continua atras, seja onde for
+  foraEm = foraEm or now
+  if now - foraEm < 1200 then return false end
+  foraEm = nil
+  anota("fora de " .. indoPara .. ", em " .. posx() .. "," .. posy() .. "," .. posz() .. ": voltando para la")
+  if Pala.donoDoPasso() == "caca" then Pala.pararPassos() end
+  if CaveBot.isOn() then CaveBot.setOff() end
+  if cfg.caca.reforco then partir(indoPara) else indoPara = nil mudar("ler", "sai da hunt, procurando de novo") end
+  return true
+end
+
 local vivoAntes, seguindo = true, false
 local herdado = type(cfg.caca) == "table" and cfg.caca.soc == true -- o client recarregou no meio de um socorro
 macro(100, function()
@@ -612,6 +670,7 @@ macro(100, function()
     if Pala.viagem() == "cave" then return mudar("ir", "indo para " .. Pala.nomeDaHunt(indoPara)) end
     if Pala.noTemplo() and not Pala.voltando() and now - mudouEm > 3000 then return partir(indoPara) end
   end
+  if voltarParaEla() then return end
   if fase == "guarda" then seguindo = false return guardar() end
   if Pala.viagem() == "stamina" or Pala.comprandoStamina() then desdeFase, status = now, "comprando stamina antes" return end
   local pronto = filaPontos and #filaPontos == 0 or carregar()
