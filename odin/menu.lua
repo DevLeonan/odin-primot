@@ -212,7 +212,7 @@ do
 end
 c.acao(function() return Pala.cacaInfo() and "PARAR A CACA" or "LARGAR O ALVO" end, function() if Pala.cacaInfo() then Pala.pararCaca() else Pala.ignorarAlvo() end end, "Solta quem a nave esta atacando e volta para a hunt")
 c.acao(function() return Pala.semParede() and "LIGAR MW" or "PARAR MW" end, function() Pala.trocarParede() end, "A nave para ou volta a jogar magic wall", nil, true)
-c.liga("eRing", "ENERGY RING", "Na briga poe e tira o anel sozinho, na melhor porcentagem da vocacao deste char. Mago: fica no dedo a briga toda, no lugar do utamo")
+c.liga("eRing", "ENERGY RING", "Na briga poe e tira o anel sozinho, na melhor porcentagem da vocacao deste char. Mago: entra no lugar do utamo")
 c.liga("revide", "Revidar PK", "Quem bater primeiro com caveira leva a nave toda")
 c.liga("cacaSemCaveira", "Bater sem caveira", "CUIDADO: voce pega caveira")
 c.liga("radar", "Radar de players")
