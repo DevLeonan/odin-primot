@@ -39,7 +39,7 @@ macro(100, function()
     if hpp <= ssaHp then equip(SlotNeck, cfg.ssaItem)
     elseif hpp >= math.max(cfg.ssaVolta, ssaHp + 1) then equip(SlotNeck, cfg.amuletoNormal) end
   end
-  if (cfg.ring or pvp) and now >= nextEquip then
+  if (cfg.ring or pvp) and not cfg.eRing and now >= nextEquip then -- com o ENERGY RING ligado, quem cuida do dedo e o ring.lua
     if hpp <= ringHp then equip(SlotFinger, cfg.ringItem)
     elseif hpp >= math.max(cfg.ringVolta, ringHp + 1) then equip(SlotFinger, cfg.ringNormal) end
   end

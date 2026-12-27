@@ -14,12 +14,17 @@ function Pala.bpsAbertas()
   return l
 end
 local function porId(id) for i, c in pairs(getContainers()) do if i == id and ehMinha(c) then return c end end end
-local function janelas() local l, n = {}, 0 for id, c in pairs(getContainers()) do l[id] = true n = n + 1 end return l, n end
+local function janelas() local l, n = {}, 0 for id, c in pairs(getContainers()) do l[id] = ehMinha(c) n = n + 1 end return l, n end
 local function ehBp(x) return x:isContainer() and x:isPickupable() end
 -- parece tudo aberto: cada BP de dentro que aparece tem a sua janela. E so um atalho (op.rapido), nunca prova: quem vai gastar gold abre uma por uma
+local function principalAberta() -- clicar numa BP dentro da principal troca a janela: so a de dentro fica aberta
+  local b = getBack()
+  for _, w in ipairs(Pala.bpsAbertas()) do if not w.c:hasParent() and b and w.c:getContainerItem():getId() == b:getId() then return true end end
+  return false
+end
 function Pala.bpsTudoAberto()
   local l, dentro, filhas = Pala.bpsAbertas(), 0, 0
-  if #l == 0 then return false end
+  if not principalAberta() then return false end
   for _, b in ipairs(l) do
     if b.c:hasParent() then filhas = filhas + 1 end
     for _, x in ipairs(b.c:getItems()) do if ehBp(x) then dentro = dentro + 1 end end
@@ -46,23 +51,27 @@ end
 local function relerItem(e) -- o item de novo, pelo lugar: o objeto velho pode nao valer mais
   if e.raiz then return getBack() end
   local c = porId(e.dono)
-  local x = c and c:getItems()[e.i]
+  local p = c and e.x and e.x:getPosition()
+  local x = c and (p and p.x == 65535 and p.y == 64 + e.dono and c:getItems()[p.z + 1] or c:getItems()[e.i])
   return x and ehBp(x) and x or nil
 end
+local function fechandoJa(id) if now - saindo.t < 3000 then for i, x in ipairs(saindo) do if x == id then return i end end end end -- esta sumindo porque EU mandei
 local function esperar() -- true: ainda esperando a resposta do servidor
   local e, agora = M.espera, (janelas())
   local novo, sumiu
-  for id in pairs(agora) do if not e.antes[id] and porId(id) then novo = id end end
-  for id in pairs(e.antes) do if not agora[id] then sumiu = id end end
+  for id in pairs(agora) do if e.antes[id] == nil and porId(id) then novo = id end end
+  for id, minha in pairs(e.antes) do if minha and agora[id] == nil and not fechandoJa(id) then sumiu = id end end -- o corpo que fechou nao conta
   if novo then
     geracao[novo], M.espera = (geracao[novo] or 0) + 1, nil
-    if e.sumiu then -- ela ja estava aberta e o meu clique fechou: reabri. Nada a mais para olhar, so trocou o numero
-      for _, f in ipairs(M.pilha) do if f.w == e.sumiu then f.w = novo end end
-      if M.abri[e.sumiu] then M.abri[e.sumiu], M.abri[novo] = nil, true end
-    else
-      if not e.raiz then M.abri[novo] = true end
-      M.pilha[#M.pilha + 1] = { w = novo, i = 0 }
-    end
+    local k = fechandoJa(novo)
+    if k then table.remove(saindo, k) end
+    -- ela ja estava aberta: ou o clique fechou e eu reabri (e.sumiu), ou o servidor so trocou o numero da janela (sumiu e apareceu juntos).
+    -- E a mesma BP com outro numero: continua a valer o que ja olhei dela
+    local velha, tinha = e.sumiu or sumiu, false
+    if velha then for _, f in ipairs(M.pilha) do if f.w == velha then f.w, tinha = novo, true end end end
+    if velha and M.abri[velha] then M.abri[velha], M.abri[novo] = nil, true end
+    if not velha and not e.raiz then M.abri[novo] = true end
+    if not tinha and not e.sumiu then M.pilha[#M.pilha + 1] = { w = novo, i = 0 } end
     return true -- uma volta para quem pediu olhar o que tem dentro
   end
   if sumiu and not e.sumiu then
@@ -132,7 +141,7 @@ function Pala.bpsBusca(nome, olhar, op)
   while true do
     local f = M.pilha[#M.pilha]
     if not f then
-      if not M.raiz and #Pala.bpsAbertas() == 0 then -- nenhuma aberta: comeca pela principal
+      if not M.raiz and not principalAberta() then -- nenhuma aberta: comeca pela principal
         M.raiz = true
         local b = getBack()
         if not b or not b:isContainer() then M.falta = "sem mochila" elseif abrir(b, { raiz = true }) then return "procurando" end

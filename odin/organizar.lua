@@ -99,6 +99,7 @@ local ABAS = {
     } },
     { "Acerto de contas", { { "x:Acerto de contas (hoje)" } } },
     { "Defesa", {
+      { "s:eRing", "ENERGY RING", sub = { "s:eRingHunt" } },
       { "s:pvpCura", "Cura mais forte", sub = { "k:pvpHp", "k:pvpForte" } },
       { "s:pvpEquip", "SSA e ring antes", sub = { "k:pvpEquipHp" } },
       { "s:pvpAntiPush", "Anti-push" },

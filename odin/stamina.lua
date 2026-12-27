@@ -385,6 +385,7 @@ local function comprar() -- true quando acabou (deu certo ou desistiu)
     Pala.arquivo("piloto.txt", "stamina " .. math.floor(stamina() / 60) .. "h: comprando, " .. quantas() .. " na bp" .. (c.conferir and ", conferindo a compra anterior" or ""))
   end
   if not precisa(stamina()) then -- passou do limite: acabou, mesmo se sobrou potion na bp
+    if c.conferir and stamina() > (c.stPux or c.min) + 30 then c.conferir = nil anotarCompra() end -- a compra chegou e ja foi bebida
     Pala.arquivo("piloto.txt", "stamina agora " .. math.floor(stamina() / 60) .. "h" .. (resposta and ". Servidor: " .. resposta or ""))
     acabou()
     return true
@@ -398,7 +399,7 @@ local function comprar() -- true quando acabou (deu certo ou desistiu)
     return
   end
   if semGold or now - c.t > 100000 and not pede or demorou() or (c.puxadas >= 2 or (c.compradas or 0) >= 6) and not c.conferir and now - (c.puxou or 0) > 3000 or c.perdida then
-    local h = c.perdida and 6 or 1 -- pagou e a potion nao apareceu: nao arrisca pagar de novo tao cedo
+    local h = c.perdida and not c.duvida and 6 or 1 -- pagou e a potion nao apareceu: nao arrisca pagar de novo tao cedo
     Pala.staminaFalhou = now + h * 3600000
     cfg.staminaTenta = os.time() + h * 3600 -- lembra mesmo se o bot recarregar
     Pala.arquivo("piloto.txt", "stamina: nao deu. Servidor: " .. tostring(resposta))
@@ -427,6 +428,7 @@ local function comprar() -- true quando acabou (deu certo ou desistiu)
     acabou()
     return true
   end
+  if not c.conferir and busca.fim < (c.puxou or -1e9) then esquecer() return end -- ja puxei nesta compra: so puxa outra depois de olhar todas DE NOVO
   if not c.conferir and (not busca.ok or busca.livre <= 0) then -- nao consegui abrir todas, ou nao tem lugar para a potion cair: nao gasta os 10kk
     c.tentei = (c.tentei or 0) + 1
     if not busca.ok and c.tentei < 4 then esquecer() return end
@@ -447,9 +449,9 @@ local function comprar() -- true quando acabou (deu certo ou desistiu)
     elseif c.antes and saldo and saldo <= c.antes - PRECO * 0.5 then
       if now - c.conferir < 15000 then return end -- cobrou: da mais um tempo para a potion aparecer na bp
       c.perdida = "o servidor cobrou, mas nao achei a potion na bp"
-    elseif c.puxadas >= 2 or (c.certeza or 0) < 3 or not (c.antes and saldo and saldo >= c.antes) then c.perdida = "nao tenho certeza se cobrou"
+    elseif c.puxadas >= 1 or (c.certeza or 0) < 3 or not (c.antes and saldo and saldo >= c.antes) then c.perdida, c.duvida = "nao tenho certeza se cobrou", true
     else c.conferir, c.procurei, c.olhadas, c.certeza, cfg.staminaCompra = nil, nil, nil, nil, nil end -- nao cobrou mesmo: a alavanca nao pegou, pode puxar
-    if c.perdida then resposta = c.perdida anotarCompra() end
+    if c.perdida then resposta = c.perdida anotarCompra() end -- na duvida conta como comprada: o maximo por dia segura o prejuizo
     return
   end
   if posz() == 7 and not dinheiro() then return end

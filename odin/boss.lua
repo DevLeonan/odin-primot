@@ -340,7 +340,10 @@ local function pegarLoot() -- true = acabou
     end
     return true
   end
-  if corpo.abriu then return true end
+  if corpo.abriu then
+    if corpo.vazio or (corpo.reabri or 0) >= 2 then return true end
+    corpo.reabri, corpo.abriu, corpo.abri, corpo.movi = (corpo.reabri or 0) + 1, nil, now - 600, nil
+  end
   if now - corpo.abri < 1100 then return false end
   local achei
   for r = 0, 2 do

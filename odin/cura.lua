@@ -190,6 +190,8 @@ function Pala.potionAtual(lowHp)
 end
 
 local usei = nil
+local recusas = { t = -1e9 }
+onTalk(function(n, _, _, t) if n == player:getName() and t:find("^Aaaah") then recusas = { t = -1e9 } end end)
 -- TESTE no servidor: um char pota o outro. So em PZ. o.ordem = { nomes }: cada um recebe na sua vez; os outros dao um de cada vez, depois
 -- ele mesmo, e no fim todos juntos. Fica tudo em potteste.txt
 local testePot = nil
@@ -243,6 +245,8 @@ macro(200, function()
   local lowHp, lowMp = hppercent() <= Pala.v("potHp"), manapercent() <= cfg.potMp
   -- mago vive da mana: a pocao de vida so ganha quando a mana esta boa ou a vida esta critica
   if lowHp and lowMp and Pala.voc().mago and hppercent() > cfg.hpCritico then lowHp = false end
+  -- briga com player e escudo de mana ligado: o golpe sai da mana. A potion de mana segura 730 de dano, a de vida do mago cura so uns 150
+  if lowHp and Pala.voc().mago and (Pala.emPvp or Pala.revidando()) and hasManaShield() and manapercent() < 97 then lowHp, lowMp = false, true end
   if now < (Pala.semPocao or 0) and hppercent() > cfg.hpCritico then return end -- a potion no mesmo instante cancela a runa da parede
   local id = (lowHp or lowMp) and Pala.potionAtual(lowHp)
   if id and lowMp and not lowHp and (semItem[id] or 0) > now then return end
@@ -250,7 +254,12 @@ macro(200, function()
 end)
 -- nao tem essa potion na bag: para de pedir por 1 min (o pedido recusado ainda atrasa as outras)
 onTextMessage(function(_, t)
-  if usei and now - usei.t < 400 and t:find("^Sorry, not possible") and itemAmount(usei.id) == 0 then semItem[usei.id] = now + 60000 end
+  if not (usei and now - usei.t < 400 and t:find("^Sorry, not possible") and itemAmount(usei.id) == 0) then return end
+  -- a recusa pode ser de OUTRA coisa (runa, passo) e a potion estar so numa BP fechada: uma recusa nao prova nada, e ficar 60 s sem tomar mata.
+  -- So desiste depois de 4 recusas seguidas da mesma potion, sem nenhum gole no meio
+  if recusas.id ~= usei.id or now - recusas.t > 8000 then recusas = { id = usei.id, n = 0 } end
+  recusas.n, recusas.t = recusas.n + 1, now
+  if recusas.n >= 4 then semItem[usei.id], recusas = now + (Pala.bpsTudoAberto() and 60000 or 10000), { t = -1e9 } end
 end)
 
 -- UM POTA O OUTRO. Medido no Primot em 24/12: a potion no outro vale igual (prime spirit +500 de mana, prime mana +730), quem recebe nao tem

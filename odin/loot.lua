@@ -331,7 +331,7 @@ onTextMessage(function(_, texto)
         end
       end
     end
-    if vendidos == 1 and total > 0 then -- so um tipo saiu: preco dele. Vale quando 2 vendas dao a mesma conta
+    if vendidos == 1 and total > 0 and Pala.bpsTudoAberto() then -- so um tipo saiu: preco dele. Vale quando 2 vendas dao a mesma conta
       local p = math.floor(total / quantos + 0.5)
       if somas[qual] == p and cfg.lootPreco[qual] ~= p then aprendi(qual, p) anota(qual .. " vende por " .. p) end
       somas[qual] = p

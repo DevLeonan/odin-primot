@@ -54,6 +54,18 @@ local function travar(motivo)
 end
 
 -- chamada antes de cada !sellall. Nao depende de mensagem: olha o que esta nas backpacks abertas
+-- Com BP fechada o item protegido nao aparece e seria vendido: antes de vender abre todas, e as que abriu ficam abertas
+local olhar, limpoEm = false, -1e9
+local function protegidoNela(c) for _, x in ipairs(c:getItems()) do if table.contains(cfg.protegidos, x:getId()) then return true end end end
+macro(300, function()
+  if not olhar then return end
+  if Pala.emPvp or Pala.revidando() or Pala.bpsOcupado("protegido") then return end
+  local r = Pala.bpsBusca("protegido", protegidoNela, { manter = 14 })
+  if r == "procurando" then return end
+  olhar = false
+  if r == "nao tem" then limpoEm = now end
+  Pala.bpsFim("protegido")
+end)
 function Pala.temProtegido()
   for _, id in ipairs(cfg.protegidos) do
     for _, container in pairs(getContainers()) do
@@ -65,6 +77,7 @@ function Pala.temProtegido()
       end
     end
   end
+  if #cfg.protegidos > 0 and now - limpoEm > 60000 and not Pala.bpsTudoAberto() then olhar = true return true end
   return false
 end
 

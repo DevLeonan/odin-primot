@@ -486,7 +486,7 @@ macro(50, function()
 
   if estado == "preparar" then
     if os.time() < (cfg.afkEsperar or 0) then proximo = now + 1000 return end
-    if not Pala.temBackpackAberta() and getBack() then g_game.open(getBack()) end
+    if not Pala.temBackpackAberta() and not Pala.bpsOcupado() and getBack() then g_game.open(getBack()) end
     estado, proximo, tentativas, vidaDesde, blessEm = "bless", now + (Pala.cacaAtiva() and 300 or 2000), 1, nil, now
     say("!bless")
 
