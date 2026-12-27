@@ -229,14 +229,94 @@ function chegadaPerto()
 end
 -- corre para a chegada da cave atual (no andar em que esta). Devolve false se nao tem para onde ir
 local recuoEm, naEscada = 0, 0
+-- a entrada esta longe (mais de uns 100 passos) ou em outro andar: a busca de caminho nao chega la, e o char ficava parado lutando ate a luta passar,
+-- com alguem esperando ajuda. Volta correndo pelos proprios pontos da cave, que ligam a hunt toda na entrada, escadas inclusive
+local volta = {} -- hunt -> { pontos, d = quanto falta de cada ponto ate a entrada, vai = proximo ponto }
+local function pontosDe(nome)
+  if volta[nome] then return volta[nome] end
+  local l = {}
+  volta[nome] = l
+  local ok, itens = pcall(function() return Config.load("cavebot_configs", nome) end)
+  for _, item in ipairs(ok and itens or {}) do
+    local x, y, z = tostring(item[2]):match("^%s*(%d+)%s*,%s*(%d+)%s*,%s*(%d+)")
+    if item[1] == "goto" and x then l[#l + 1] = { x = tonumber(x), y = tonumber(y), z = tonumber(z) } end
+  end
+  local r, e = cfg.rotas[nome], nil
+  for _, s in ipairs(type(r) == "table" and r or {}) do if s.t == "salto" then e = { x = s.nx, y = s.ny, z = s.nz } end end
+  l.d, l.vai, l.entrada = {}, {}, e
+  if not e or #l == 0 then return l end
+  local n, dela = #l, {} -- dela[b] = quem chega em b
+  for a = 1, n do dela[a] = {} end
+  local function liga(a, b, c) dela[b][#dela[b] + 1] = { a, c } end
+  for a = 1, n do
+    for b = 1, n do
+      if a ~= b then
+        local seg = b == a % n + 1
+        local d = perto(l[a], l[b])
+        if d <= 6 then liga(a, b, d + 1)
+        elseif d <= 30 and (seg or a == b % n + 1) then liga(a, b, d)
+        elseif seg and l[a].z ~= l[b].z and b ~= 1 then liga(a, b, 8) end -- escada: so no sentido em que a cave passa
+      end
+    end
+  end
+  for a = 1, n do local d = perto(l[a], e) if d <= 20 then l.d[a] = d end end
+  local feito = {}
+  for _ = 1, n do
+    local b
+    for k, d in pairs(l.d) do if not feito[k] and (not b or d < l.d[b]) then b = k end end
+    if not b then break end
+    feito[b] = true
+    for _, v in ipairs(dela[b]) do local d = l.d[b] + v[2] if not l.d[v[1]] or d < l.d[v[1]] then l.d[v[1]], l.vai[v[1]] = d, b end end
+  end
+  return l
+end
+local cortado = {}
+local function pelaCave() -- true = correndo para a entrada; "perto" = daqui ja da para ir direto; false = nao sei o caminho
+  local p, l, i, nota = pos(), nil, nil, nil
+  for nome, r in pairs(cfg.rotas) do
+    local f = type(r) == "table" and r[#r]
+    local x, y = f and (f.nx or f.x), f and (f.ny or f.y)
+    if x and math.max(math.abs(x - p.x), math.abs(y - p.y)) <= 450 then
+      local c = pontosDe(nome)
+      for k, q in ipairs(c) do
+        local d = perto(q, p)
+        if d <= 25 and c.d and c.d[k] and (cortado[nome .. k] or 0) < now then
+          local v = d * 2 + c.d[k] -- o ponto do lado, mas sem voltar para tras
+          if not nota or v < nota then l, i, nota = c, k, v l.nome = nome end
+        end
+      end
+    end
+  end
+  if not i then return false end
+  local falta = perto(p, l[i]) + l.d[i]
+  if falta <= 90 and l.entrada.z == p.z and not (cortado.direto and now - cortado.direto < 20000) then return "perto" end
+  local k = i
+  if perto(p, l[k]) <= 2 or l.vai[k] and l[l.vai[k]].z == p.z then
+    local soma = perto(p, l[k])
+    while l.vai[k] and l[l.vai[k]].z == p.z and soma + perto(l[k], l[l.vai[k]]) <= 40 do soma = soma + perto(l[k], l[l.vai[k]]) k = l.vai[k] end
+  end
+  local escada = l.vai[k] and l[l.vai[k]].z ~= p.z -- este ponto e a escada: tem de pisar nela
+  local alvo = l[k]
+  if not l.vai[k] and perto(p, alvo) <= 2 then return "perto" end
+  if Pala.liso(alvo, { prec = escada and 0 or 1, fixo = true, raio = 90, dono = "ida", evitar = evitar(alvo) }) then return true end
+  if player:isWalking() then return true end
+  if autoWalk(alvo, 90, { ignoreNonPathable = true, precision = escada and 0 or 1, allowUnseen = true, allowOnlyVisibleTiles = false, ignoreCreatures = true }) then return true end
+  cortado[l.nome .. i] = now + 10000
+  return false
+end
 local semSaida = { t = -1e9 } -- a busca do caminho falhou daqui: refazer a cada meio segundo travava o client 0,5 s por vez e atrasava a cura
 function Pala.recuar()
+  if isInPz() then return false end
   local alvo = chegadaPerto()
-  if not alvo or isInPz() then return false end
   revidar()
-  if Pala.esperarLock(perto(pos(), alvo)) then return true end
+  if alvo and Pala.esperarLock(perto(pos(), alvo)) then return true end
   if now - recuoEm < 200 then return true end
   recuoEm = now
+  if not alvo or perto(pos(), alvo) > 40 then
+    local v = pelaCave()
+    if v == true then return true end
+    if not alvo then return false end
+  end
   if semSaida.p and semSaida.p.z == posz() and now - semSaida.t < semSaida.ms then return false end
   if perto(pos(), alvo) > 1 then naEscada = 0
   else
@@ -253,6 +333,7 @@ function Pala.recuar()
   if Pala.liso(alvo, { prec = 0, fixo = true, raio = 120, dono = "ida", evitar = evitar(alvo) }) then return true end -- foge correndo liso
   if player:isWalking() then return true end
   if autoWalk(alvo, 120, { ignoreNonPathable = true, precision = 1, allowUnseen = true, allowOnlyVisibleTiles = false, ignoreCreatures = true }) then return true end
+  cortado.direto = now -- em linha reta nao da: da proxima vez vai pela cave
   semSaida = { t = now, p = pos(), ms = math.min(30000, now - semSaida.t < 60000 and semSaida.ms * 2 or 5000) } -- 5, 10, 20, 30 s
   return false
 end

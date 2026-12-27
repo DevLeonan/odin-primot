@@ -130,6 +130,7 @@ macro(500, function()
     return
   end
 
+  if tarefa.motivo:find("^cacando") then Pala.arquivo("piloto.txt", "sai da hunt em " .. math.floor((now - tarefa.t) / 1000) .. " s") end
   if tarefa.depois == "reset" then
     if lvl() < 1000 then -- resetou
       tarefa = nil

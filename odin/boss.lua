@@ -259,9 +259,47 @@ end
 
 -- ---------------------------------------------------------------- loot: abre o corpo do boss e guarda tudo
 local corpo = nil
+local function mochilas() -- as que estao abertas
+  local l = {}
+  for id, c in pairs(getContainers()) do local bi = c:getContainerItem() if bi and bi:isPickupable() then l[#l + 1] = { id = id, c = c } end end
+  table.sort(l, function(a, b) return a.id < b.id end)
+  return l
+end
+local function lugarPara(it) -- onde guardar: monte igual, espaco livre, dentro de uma BP fechada. nil = nao achei; "abrindo" = abri mais uma BP para procurar nela
+  local f = corpo.falhou
+  local bps = mochilas()
+  for _, b in ipairs(bps) do
+    for i, x in ipairs(b.c:getItems()) do
+      local k = "m" .. b.id .. ":" .. i .. ":" .. it:getId() .. ":" .. it:getCount()
+      if it:isStackable() and x:getId() == it:getId() and x:getCount() + it:getCount() <= 100 and not f[k] then return b.c:getSlotPosition(i - 1), k end
+    end
+  end
+  for _, b in ipairs(bps) do
+    local k = "l" .. b.id .. ":" .. b.c:getItemsCount()
+    if b.c:getItemsCount() < b.c:getCapacity() and not f[k] then return b.c:getSlotPosition(b.c:getItemsCount()), k end
+  end
+  for _, b in ipairs(bps) do -- BP fechada dentro de outra: soltar o item em cima dela guarda la dentro, sem abrir
+    for i, x in ipairs(b.c:getItems()) do
+      local k = "d" .. b.id .. ":" .. i .. ":" .. x:getId()
+      if x:isContainer() and x:isPickupable() and not f[k] then return b.c:getSlotPosition(i - 1), k end
+    end
+  end
+  if now - (corpo.abriBp or -1e9) < 1000 then return "abrindo" end
+  for _, b in ipairs(bps) do -- todas cheias neste nivel: abre uma por uma e olha o que tem dentro delas
+    for i, x in ipairs(b.c:getItems()) do
+      local k = "a" .. b.id .. ":" .. i .. ":" .. x:getId()
+      if x:isContainer() and x:isPickupable() and not f[k] and #bps < 14 then f[k], corpo.abriBp = true, now g_game.open(x, nil) return "abrindo" end
+    end
+  end
+  if #bps == 0 and getBack() and (corpo.bp or 0) < 4 then corpo.bp, corpo.abriBp = (corpo.bp or 0) + 1, now g_game.open(getBack()) return "abrindo" end
+end
 local function pegarLoot() -- true = acabou
-  corpo = corpo or { t = now, abri = -1e9, vezes = 0, peguei = {} }
-  if now - corpo.t > 12000 or corpo.vazio and now - corpo.vazio > 600 then return true end
+  if not corpo then
+    corpo = { t = now, abri = -1e9, vezes = 0, peguei = {}, falhou = {}, larguei = {}, antes = {} }
+    for id in pairs(getContainers()) do corpo.antes[id] = true end
+    if #mochilas() == 0 then corpo.antes.nada = true end
+  end
+  if now - corpo.t > 60000 or corpo.vazio and now - corpo.vazio > 600 then return true end
   local onde = luta and luta.onde
   if not onde or perto(pos(), onde) > 8 then return now - corpo.t > 1500 end
   local aberto
@@ -271,24 +309,34 @@ local function pegarLoot() -- true = acabou
   end
   if aberto then
     corpo.abriu = true
-    local it = aberto:getItems()[1]
-    if not it then corpo.vazio = corpo.vazio or now return false end
-    if now - (corpo.movi or -1e9) < 350 then return false end
-    corpo.movi = now
-    local function guardar(b, i) corpo.peguei[it:getId()] = it:getCount() g_game.move(it, b:getSlotPosition(i), it:getCount()) end
-    for _, b in pairs(getContainers()) do -- primeiro no monte do mesmo item: cabe ate com a mochila cheia
-      local bi = b:getContainerItem()
-      if bi and bi:isPickupable() then
-        for i, x in ipairs(b:getItems()) do if x:getId() == it:getId() and it:isStackable() and x:getCount() + it:getCount() <= 100 then guardar(b, i - 1) return false end end
+    local l, tem = aberto:getItems(), {}
+    for i, x in ipairs(l) do tem[i] = x:getId() .. "x" .. x:getCount() end
+    tem = table.concat(tem, ",")
+    local m = corpo.movi
+    if m then -- a ultima ordem deu certo? So conto o que saiu mesmo do corpo
+      if tem ~= m.tem then
+        corpo.peguei[m.id] = (corpo.peguei[m.id] or 0) + m.n
+        corpo.movi = nil
+      elseif now - m.t > 1100 then corpo.falhou[m.k], corpo.movi = true, nil -- recusou: aquela BP esta cheia, tento a proxima
+      else return false end
+    end
+    if #l == 0 then corpo.vazio = corpo.vazio or now return false end
+    if now - (corpo.passo or -1e9) < 300 then return false end
+    corpo.passo = now
+    for _, it in ipairs(l) do
+      local n = it:getId() .. "x" .. it:getCount()
+      if not corpo.larguei[n] then
+        local q, k = lugarPara(it)
+        if q == "abrindo" then return false end
+        if q then
+          corpo.movi = { t = now, id = it:getId(), n = it:getCount(), k = k, tem = tem }
+          g_game.move(it, q, it:getCount())
+          return false
+        end
+        corpo.larguei[n], corpo.cheia = true, true -- procurei em todas: nao cabe em nenhuma
       end
     end
-    for _, b in pairs(getContainers()) do
-      local bi = b:getContainerItem()
-      if bi and bi:isPickupable() and b:getItemsCount() < b:getCapacity() then guardar(b, b:getItemsCount()) return false end
-    end
-    corpo.cheia = true
-    if getBack() and now - (corpo.bp or -1e9) > 1500 then corpo.bp = now g_game.open(getBack()) end -- nenhuma mochila aberta com lugar
-    return false
+    return true
   end
   if corpo.abriu then return true end
   if now - corpo.abri < 1100 then return false end
@@ -523,9 +571,12 @@ macro(200, function()
     r.moedas = (r.moedas or 0) + (corpo and corpo.peguei[49368] or 0)
     B.moedas = (tonumber(B.moedas) or 0) + (corpo and corpo.peguei[49368] or 0)
     for id, q in pairs(corpo and corpo.peguei or {}) do l[#l + 1] = id .. "x" .. q end
-    anota("loot guardado: " .. (#l > 0 and table.concat(l, ", ") or "nada no corpo") .. (corpo and corpo.cheia and " (faltou lugar na mochila)" or ""))
-    if corpo and corpo.cheia then Pala.aviso("BOSSES: mochila cheia, loot do boss ficou no chao.", "perigo") end
-    for _, c in pairs(getContainers()) do local it = c:getContainerItem() if it and not it:isPickupable() then g_game.close(c) end end
+    anota("loot guardado: " .. (#l > 0 and table.concat(l, ", ") or "nada no corpo") .. (corpo and corpo.cheia and " (faltou lugar em todas as BPs)" or ""))
+    if corpo and corpo.cheia then Pala.aviso("BOSSES: TODAS as suas BPs estao cheias. Ficou loot no corpo de " .. alvo.nome .. ".", "perigo") end
+    for id, c in pairs(getContainers()) do -- fecha o corpo e as BPs que eu abri para procurar lugar
+      local it = c:getContainerItem()
+      if it and (not it:isPickupable() or corpo and not corpo.antes[id] and not corpo.antes.nada) then g_game.close(c) end
+    end
     corpo = nil
     return mudar("sair")
   end
