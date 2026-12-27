@@ -1,12 +1,13 @@
 -- ENERGY RING: um clique. Poe e tira o anel sozinho na porcentagem que mais segurou na simulacao (agente_ring/sim.c), para cada vocacao.
 -- Com o anel o dano sai da MANA. So vale a pena enquanto a mana sobra: no Paladin sobra muita, no Knight quase nada, e o mago ja tem o utamo.
 -- a: poe com HP <= a%, se a mana estiver em b% ou mais. c: tira com HP >= c%. d: tira com mana <= d%, para sobrar mana para a cura
--- escudo: mago. So poe quando o escudo de mana caiu; refaz o utamo com o anel no dedo e tira
+-- fica: mago. O anel entra NO LUGAR do utamo: poe assim que a briga comeca, fica ate o fim e a cura.lua nao gasta mana nem vez com utamo.
+-- Sem anel na BP (ou se o servidor recusar a troca) o utamo volta a valer, para o mago nunca ficar sem escudo
 Pala.ERING = {
   EK = { a = 40, b = 30, c = 80, d = 20 },
   RP = { a = 75, b = 10, c = 88, d = 3 },
-  ED = { escudo = true, b = 5, c = 85, d = 0 },
-  MS = { escudo = true, b = 5, c = 85, d = 0 },
+  ED = { fica = true },
+  MS = { fica = true },
 }
 -- servidor que perde ou atrasa muito a troca (potion e anel na mesma fila): no Paladin compensa por uma vez so e ficar ate o fim da briga
 local FIRME = { a = 101, b = 5, c = 999, d = 0 }
@@ -17,7 +18,7 @@ if cfg.eRingHunt == nil then cfg.eRingHunt = false end -- tambem contra bicho
 
 local voo = nil -- pedido no ar: { quer, t, n = tentativas }
 local posEm, tirouEm, lutaEm, avisoEm, esperaAte = -1e9, -1e9, -1e9, -1e9, 0
-local media, utamoEm, soAnel, estado = 1, -1e9, false, ""
+local media, estado, inicio = 1, "", -1e9
 
 local function noDedo() local i = getInventoryItem(SlotFinger) return i and i:getId() or 0 end
 function Pala.eRingNoDedo() local id = noDedo() return id == GUARDADO or id == NO_DEDO end
@@ -48,23 +49,26 @@ local function tirar() -- com o anel de antes: um movimento so troca os dois. Se
 end
 
 local function brigando()
-  if isInPz() then return false end
-  if Pala.emPvp or Pala.revidando() or cfg.eRingHunt and Pala.alvo() ~= nil then lutaEm = now end
-  return now - lutaEm < 3000 -- 3 s de folga: o alvo some e volta
+  local fica = Pala.ERING[cfg.voc] and Pala.ERING[cfg.voc].fica
+  if isInPz() then return fica and now - lutaEm < 10000 or false end
+  local folga = fica and 10000 or 3000 -- o alvo some e volta. No mago tirar o anel e ficar sem escudo: espera mais
+  if Pala.emPvp or Pala.revidando() or cfg.eRingHunt and Pala.alvo() ~= nil then
+    if now - lutaEm >= folga then inicio = now end
+    lutaEm = now
+  end
+  return now - lutaEm < folga
+end
+function Pala.eRingEmVezDeUtamo() -- a cura.lua pergunta antes de cada utamo
+  local L = Pala.ERING[cfg.voc]
+  if not cfg.eRing or not L or not L.fica or not brigando() then return false end
+  if Pala.eRingNoDedo() then return true end
+  return findItem(GUARDADO) ~= nil and now - inicio < 1500 and now >= esperaAte -- esta indo para o dedo
 end
 
 local function decide(tem, L) -- quero o anel no dedo?
   local h, m = hppercent(), manapercent()
-  if not brigando() then soAnel = false return false, "esperando briga" end
-  if L.escudo then
-    if not tem then
-      if hasManaShield() then return false, "utamo segurando" end
-      if now - tirouEm < 1500 and now - utamoEm < 150000 then soAnel = true end -- tirei o anel e o utamo sumiu junto: neste servidor um apaga o outro
-      return m >= L.b, "sem escudo"
-    end
-    if soAnel or now - utamoEm > 150000 then return true, "sem utamo: anel segurando" end
-    return not (h >= L.c and now - posEm > 1000 and now - utamoEm > 400), "utamo voltou"
-  end
+  if not brigando() then return false, "esperando briga" end
+  if L.fica then return true, tem and "SEGURANDO: anel no lugar do utamo" or "pondo o anel" end
   if not tem then return h <= L.a and m >= L.b, m < L.b and "mana baixa: sem anel" or "pronto" end
   if m <= L.d then return false, "mana acabou" end
   return not (h >= L.c and now - posEm >= 400), "SEGURANDO na mana"
@@ -82,7 +86,7 @@ function Pala.ringTick()
       end
       voo = nil
     elseif now - voo.t < espera() then return end -- ainda no ar: nao clica de novo
-  elseif cfg.eRingMeu and not tem then cfg.eRingMeu = false end -- quebrou, caiu na morte ou voce tirou
+  elseif cfg.eRingMeu and not tem then cfg.eRingMeu, inicio = false, now end -- quebrou, caiu na morte ou voce tirou
   local L = Pala.ERING[cfg.voc]
   if not L then return end
   if cfg.voc == "RP" and Pala.eRingLento() then L = FIRME end
@@ -92,8 +96,6 @@ function Pala.ringTick()
   if cfg.eRing then quer, por_que = decide(tem, L) end
   if tem and not quer and not cfg.eRingMeu and not brigando() then quer = true end -- voce mesmo vestiu: fora de briga nao mexo
   estado = por_que
-  -- mago com o anel: o icone de escudo ja esta aceso por causa dele e a cura nao refaz o utamo. Refaz aqui
-  if tem and L.escudo and cfg.eRing and cfg.utamo and not soAnel and now - utamoEm > 150000 and manapercent() >= 15 and brigando() then Pala.cast("utamo vita") end
 
   if now < esperaAte then return end
   if quer and not tem and not findItem(GUARDADO) then -- acabou, ou esta em BP fechada
@@ -126,7 +128,6 @@ function Pala.ringTick()
   if n >= 12 then voo, esperaAte, media = nil, now + 3000, math.min(6, media * 0.7 + 3.6) avisar("Energy ring: o servidor nao aceita a troca.") end
 end
 
-onTalk(function(nome, _, _, t) if nome == player:getName() and t:lower() == "utamo vita" then utamoEm = now end end)
 macro(50, Pala.ringTick)
 
 -- anel no fim da carga: so avisa com tempo de comprar
@@ -151,7 +152,7 @@ end)
 
 Pala.usarAba("PVP")
 Pala.titulo("Energy Ring", true)
-Pala.switch("eRing", "Energy Ring", "Um clique: na briga com player poe e tira o anel na melhor porcentagem da sua vocacao. Acabou a briga, volta o anel de antes")
+Pala.switch("eRing", "Energy Ring", "Um clique: na briga com player poe e tira o anel na melhor porcentagem da sua vocacao. Druid e Sorcerer: fica no dedo a briga toda, no lugar do utamo. Acabou a briga, volta o anel de antes")
 Pala.switch("eRingHunt", "Energy Ring na hunt", "Usa tambem contra bicho. Gasta o anel")
 local quadro = Pala.texto("", "#a9a9b5")
 macro(300, function()

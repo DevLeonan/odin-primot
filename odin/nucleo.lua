@@ -330,6 +330,8 @@ function Pala.outraNave() end
 function Pala.naveReforco() return false end
 function Pala.areaNave() return "fere" end -- "ok", "testar" ou "fere": magia de area com aliado dentro
 function Pala.areaPassou() end
+function Pala.eRingNoDedo() return false end
+function Pala.eRingEmVezDeUtamo() return false end -- mago com o Energy Ring ligado: na briga o anel entra no lugar do utamo
 function Pala.naveSaindo() return Pala.voltando() end -- eu ou o lider indo embora da hunt?
 function Pala.lvlAliado() end
 function Pala.aguenta() return true end -- o aliado aguenta mais uma area minha?

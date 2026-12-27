@@ -117,7 +117,7 @@ macro(50, function()
   end
   if cfg.antiParalyze and isParalyzed() and Pala.haste() then return end
   local v = Pala.voc()
-  if v.escudo and cfg.utamo and not isInPz() and not hasManaShield() and manapercent() >= 15 and Pala.cast(v.escudo) then return end
+  if v.escudo and cfg.utamo and not isInPz() and not hasManaShield() and manapercent() >= 15 and not Pala.eRingEmVezDeUtamo() and Pala.cast(v.escudo) then return end
   if v.grupo and not Pala.reforcoSai(player:getName()) and (cfg.curaGrupo or Pala.naveOn()) and hpp > cfg.hpCritico and Pala.canCast(v.grupo, Pala.reserva()) and partyFerida() and Pala.cast(v.grupo) then return end
   if hpp <= Pala.v("hpForte") or isInPz() then return end
 
@@ -246,7 +246,7 @@ macro(200, function()
   -- mago vive da mana: a pocao de vida so ganha quando a mana esta boa ou a vida esta critica
   if lowHp and lowMp and Pala.voc().mago and hppercent() > cfg.hpCritico then lowHp = false end
   -- briga com player e escudo de mana ligado: o golpe sai da mana. A potion de mana segura 730 de dano, a de vida do mago cura so uns 150
-  if lowHp and Pala.voc().mago and (Pala.emPvp or Pala.revidando()) and hasManaShield() and manapercent() < 97 then lowHp, lowMp = false, true end
+  if lowHp and Pala.voc().mago and (Pala.emPvp or Pala.revidando()) and (hasManaShield() or Pala.eRingNoDedo()) and manapercent() < 97 then lowHp, lowMp = false, true end
   if now < (Pala.semPocao or 0) and hppercent() > cfg.hpCritico then return end -- a potion no mesmo instante cancela a runa da parede
   local id = (lowHp or lowMp) and Pala.potionAtual(lowHp)
   if id and lowMp and not lowHp and (semItem[id] or 0) > now then return end
