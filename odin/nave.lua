@@ -727,6 +727,15 @@ local function darVaga(l, p)
 end
 
 local idaEm, planoB, noTemploDesde, templei = -1e9, -1e9, nil, -1e9
+local idaSo = false -- estou voltando sozinho para a nave
+-- quanto espero no templo pelo lider. Briga acontecendo: ele nao larga a briga para vir me buscar, entao volto logo. Quem ja me matou o limite de vezes nesta hora: nao volto nele
+local function esperaTemplo(lid, L)
+  local pk = lid.pvp and not lid.pz and lid.pvp or L.pvp and not L.pz and L.pvp
+  if not pk then return 120000 end
+  local max = tonumber(cfg.limiteMortes) or 0
+  for _, r in ipairs(max > 0 and Pala.limiteLista and Pala.limiteLista() or {}) do if r.n >= max and type(r.nome) == "string" and r.nome:lower() == tostring(pk):lower() then return 1e12 end end
+  return 10000
+end
 local perdidoEm, perdidoVi = -1e9, -1e9
 local viLiderAqui = false -- renasci no templo: so saio depois de encontrar o lider aqui
 local function liderNoTemplo(L) return L.pos.z == 7 and perto(L.pos, { x = 2047, y = 2050, z = 7 }) <= 30 end
@@ -847,12 +856,13 @@ local function seguir()
   -- estou no templo e o lider na hunt: ele vem me buscar (sair sozinho mata). So vou se ele nao voltar em 2 min
   if not Pala.noTemplo() then noTemploDesde = nil else noTemploDesde = noTemploDesde or now end
   if noTemploDesde then situacao = "no templo, esperando o lider" end
-  if cfg.naveVolta and noTemploDesde and now - noTemploDesde > 120000 and L.cave and cfg.rotas[L.cave] and now - idaEm > 60000 then
-    idaEm = now
+  if cfg.naveVolta and noTemploDesde and lid.cave and cfg.rotas[lid.cave] and now - noTemploDesde > esperaTemplo(lid, L) and now - idaEm > 60000 then -- a hunt quem sabe e o lider: o da frente na fila (L) nao informa, e o ultimo ficava no templo para sempre
+    idaEm, idaSo = now, true
     cfg.autoCave = false
-    CaveBot.setCurrentProfile(L.cave)
+    CaveBot.setCurrentProfile(lid.cave)
     CaveBot.setOff()
     situacao = "voltando para a hunt"
+    Pala.arquivo("piloto.txt", "nave: voltando sozinho para " .. lid.cave .. (lid.pvp and ", a briga continua" or ""))
     Pala.iniciarIda("voltar para a nave", true)
   end
 end
@@ -1105,7 +1115,13 @@ macro(50, function()
     if not Pala.bossando() and TargetBot.isOn() then TargetBot.setOff() end
     return
   end
-  if Pala.indo() then return end
+  if Pala.indo() then
+    local lid = idaSo and vivo(G.lider)
+    if not lid or not liderNoTemplo(lid) then return end
+    idaSo = false -- ele voltou ao templo no meio da minha ida: espero ou volto para junto dele
+    Pala.cancelarIda()
+  end
+  idaSo = false
   if #Pala.teclasDeAndar() > 0 then maoAte = now + 1500 end -- voce pegou este char na mao: solta enquanto anda
   if now < maoAte then
     if g_game.isFollowing() then g_game.cancelFollow() end
