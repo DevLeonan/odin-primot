@@ -224,8 +224,8 @@ onTextMessage(function(_, t)
       if ok then B.prox[alvo.nome] = hora() + s + 2 return end
     end
     if l:find("task") and l:find("boss") and recusa(l) then
-      B.trava[alvo.nome] = hora() + 86400
-      anota(alvo.nome .. " so abre com todas as tasks feitas: nao tento mais hoje")
+      B.trava[alvo.nome] = hora() + 604800 -- todas as tasks levam meses: conferir todo dia so tirava a nave da hunt
+      anota(alvo.nome .. " so abre com todas as tasks feitas: nao tento mais por 7 dias")
       return saveConfig()
     end
     if not l:find("advanced") and (l:find("level") or l:find("n[i\237]vel")) then

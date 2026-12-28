@@ -32,7 +32,7 @@ end
 function Pala.diariaLer(t)
   if type(t) ~= "string" or #t > 600 then return end
   local l = t:lower()
-  if not l:find("daily task", 1, true) then return end
+  if not l:find("daily task", 1, true) and not l:find("[daily", 1, true) and not l:find("[diari", 1, true) then return end
   guardar(t)
   local d = D()
   local lista, a, b = t:match("atual:%s*(.-)%s*%[(%d+)%s*/%s*(%d+)%]")
@@ -52,7 +52,13 @@ function Pala.diariaLer(t)
     if a >= b then return fechar("o servidor mostrou " .. a .. "/" .. b) end
     return saveConfig()
   end
-  a, b = t:match("%[?(%d+)%s*/%s*(%d+)%]?")
+  local nome, na, nb = t:match("%(([^)]+)%)%s*:?%s*(%d+)%s*/%s*(%d+)") -- a cada bicho: "[...] Task (midnight asura): 12 / 10000"
+  if nome and tonumber(nb) ~= d.total and not aberta() then -- ainda nao vi a linha do login, mas ja sei um dos bichos
+    cfg.diaria = { id = "?" .. nome:lower() .. ":" .. nb, bichos = { nome:lower() }, total = tonumber(nb) }
+    d = cfg.diaria
+    anota("MISSAO pelo aviso da kill: " .. nome .. " " .. na .. "/" .. nb)
+  end
+  a, b = t:match("(%d+)%s*/%s*(%d+)")
   if a and d.total and tonumber(b) == d.total then
     d.feito, d.em, d.oficial, d.duvida = tonumber(a), hora(), tonumber(a), nil
     if d.feito >= d.total then fechar("o servidor mostrou " .. a .. "/" .. b) end

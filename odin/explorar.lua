@@ -425,6 +425,7 @@ macro(1000, function()
     if o.zerar then E.dados, E.mortes = {}, 0 end
     E.maxMortes = o.maxMortes
     comecar(o.lista)
+  elseif o.acao == "missao" and Pala.diariaLer then Pala.diariaLer(tostring(o.texto)) -- a linha da missao diaria, copiada do chat
   elseif o.acao == "perguntar" and tostring(o.texto):find("^!%l[%l ]*$") then -- um comando do servidor, e o que ele responde em 6 s
     local ate = now + 6000
     local function ouvi(t) if now < ate and #tostring(t) < 900 then Pala.arquivo("resposta.txt", o.texto .. " -> " .. tostring(t)) end end
