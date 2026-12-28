@@ -779,6 +779,7 @@ local function seguir()
     if now - ordem >= 200 then ordem = now darVaga(lid.vaga, p) end
     return
   end
+  if Pala.noBuraco() then alvoT = nil situacao = "saindo do buraco" return end -- passos.lua: exani tera
   if caiu and p.z == L.pos.z then caiu = nil end
   if caiu and voltarDaQueda() then return end
 
@@ -813,6 +814,10 @@ local function seguir()
 
   -- outro andar, ou do outro lado de um portal
   local t = atalho or passagem(L, nome)
+  if t and t.para.z == t.de.z + 1 and t.para.x == t.de.x and t.para.y == t.de.y and Pala.ehPrisao(t.de) then -- ele caiu num buraco sem saida e ja vai voltar: nao pulo atras
+    situacao = "esperando ele sair do buraco"
+    return
+  end
   if t and Pala.noTemplo() and (not viLiderAqui or lid.volta) then t = nil end -- ele vem me buscar
   if t then
     if not alvoT or alvoT.n ~= t.n then alvoT, tentativa = t, 0 end

@@ -106,7 +106,8 @@ local function chave(p) return p.x .. "," .. p.y .. "," .. p.z end
 -- APRENDE: neste client o item do portal nem sempre e o 1949 e nenhum era reconhecido. Ex.: demon_1, a saida fica 3 sqm ao lado da chegada e a
 -- nave entrava nela sem querer. O quadrado que ja jogou um char para longe (ou para o andar de baixo) 2 vezes vira proibido no meio do caminho.
 -- A lista e uma so para todos os chars do PC: nave/portais.json
-local BURACO = { ["457,1137,7"] = 9, ["467,1136,7"] = 9 } -- demon_1: portal de saida e buraco
+local BURACO = { ["457,1137,7"] = 9, ["467,1136,7"] = 9, -- demon_1: portal de saida e buraco
+  ["1420,464,4"] = 9, ["1443,455,3"] = 9 } -- asura: buraco para uma sala fechada (so sai com exani tera) e buraco para o andar de baixo. No mapa parecem chao comum
 local ARQ_POR = "/bot/" .. modules.game_bot.contentsPanel.config:getCurrentOption().text .. "/nave/portais.json"
 local sabidos, sabidosEm = {}, -1e9
 local function lerSabidos()
@@ -126,7 +127,7 @@ function Pala.aprenderPortal(de, para)
   sabidosEm = -1e9
   local t = lerSabidos()
   if (tonumber(t[k]) or 0) >= 9 then return end
-  t[k] = (tonumber(t[k]) or 0) + 1
+  t[k] = math.max((tonumber(t[k]) or 0) + 1, caiu and 2 or 0) -- cai reto para o andar de baixo: e buraco, uma vez basta
   pcall(function() g_resources.writeFileContents(ARQ_POR, json.encode(t)) end)
   if t[k] == 2 then Pala.arquivo("piloto.txt", "aprendi: " .. k .. " leva para outro lugar (" .. chave(para) .. "). Nao passo mais por cima") end
 end
@@ -138,6 +139,67 @@ local function portal(p)
   return false
 end
 Pala.ehPortal = portal
+-- CAI NUM BURACO: se la embaixo e uma sala fechada, volta para baixo do buraco e usa exani tera. Vale para o lider e para os MCs, cada um por si.
+-- Antes o MC tentava repetir o caminho do lider e ficava preso na sala
+local preso -- { de, em, t, fechado }
+local GIRO = { ["0,-1"] = 0, ["1,0"] = 1, ["0,1"] = 2, ["-1,0"] = 3, ["1,-1"] = 4, ["1,1"] = 5, ["-1,1"] = 6, ["-1,-1"] = 7 }
+function Pala.ehPrisao(p) return chave(p) == "1420,464,4" end
+function Pala.noBuraco() return preso ~= nil and preso.fechado == true end
+local function salaFechada(p) -- anda pelo que esta na tela: poucos quadrados, sem escada e sem chegar na borda = nao tem saida
+  local fila, visto, i = { p }, { [chave(p)] = true }, 1
+  while fila[i] do
+    local o = fila[i]
+    i = i + 1
+    if #fila > 45 or math.abs(o.x - p.x) >= 7 or math.abs(o.y - p.y) >= 5 then return false end
+    for x = -1, 1 do for y = -1, 1 do
+      local q = { x = o.x + x, y = o.y + y, z = o.z }
+      local k = chave(q)
+      if not visto[k] then
+        visto[k] = true
+        if Pala.corEscada(q) or portal(q) then return false end
+        local t = g_map.getTile(q)
+        if t and t:isWalkable(true) then fila[#fila + 1] = q end
+      end
+    end end
+  end
+  return true
+end
+onPlayerPositionChange(function(novo, velho)
+  if not novo or not velho then return end
+  if novo.z == velho.z + 1 and novo.x == velho.x and novo.y == velho.y then preso = { de = velho, em = novo, t = now } return end
+  if preso and (novo.z ~= preso.em.z or math.max(math.abs(novo.x - preso.em.x), math.abs(novo.y - preso.em.y)) > 9) then preso = nil end
+end)
+local andei, falei = -1e9, -1e9
+macro(200, function()
+  if not preso then return end
+  if hppercent() <= 0 or now - preso.t > 120000 or #Pala.teclasDeAndar() > 0 then preso = nil return end -- voce pegou na mao: nao briga com voce
+  if not CaveBot.isOn() and not Pala.naveMC() and not (Pala.cacaAtiva and Pala.cacaAtiva()) then return end
+  if now - preso.t < 500 then return end -- o andar novo ainda esta chegando na tela
+  if preso.fechado == nil then
+    local k = chave(preso.de)
+    local ok, r = pcall(salaFechada, pos())
+    preso.fechado = Pala.ehPrisao(preso.de) or k ~= "1443,455,3" and ok and r == true -- a do andar 3 de asura tem porta: sai andando
+    if not preso.fechado then preso = nil return end
+    Pala.arquivo("piloto.txt", "cai num buraco em " .. chave(preso.de) .. ", sala fechada: volto com exani tera")
+  end
+  CaveBot.delay(600)
+  local p, e = pos(), preso.em
+  local dx, dy = e.x - p.x, e.y - p.y
+  if dx == 0 and dy == 0 then
+    if now - falei >= 1100 then
+      preso.n = (preso.n or 0) + 1
+      if preso.n > 6 then Pala.arquivo("piloto.txt", "exani tera nao me tirou do buraco: tento sair andando") preso = nil return end -- aqui nao e lugar de corda
+      falei = now
+      say("exani tera")
+    end
+    return
+  end
+  if player:isWalking() or now - andei < 350 then return end
+  local t = g_map.getTile(e)
+  if t and t:hasCreature() and math.max(math.abs(dx), math.abs(dy)) <= 1 then return end -- outro char esta embaixo do buraco: espera ele subir
+  andei = now
+  if math.max(math.abs(dx), math.abs(dy)) == 1 then g_game.walk(GIRO[dx .. "," .. dy]) else autoWalk(e, 20, { ignoreNonPathable = true, precision = 1, ignoreCreatures = true }) end
+end)
 -- ESCADAS: pisar em uma no meio do caminho troca de andar. A volta da werelion passava em cima da escada da entrada, o char subia, ficava
 -- parado e ia para o templo. Certeza de escada: as coladas na chegada de cada rota e as que ja me levaram para outro andar
 if type(cfg.escadas) ~= "table" then cfg.escadas = {} end
