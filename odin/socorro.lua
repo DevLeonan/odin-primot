@@ -209,13 +209,17 @@ local function receberChamado(nome, s)
   local marca = h:match(";([!?])$") -- ! = voce abriu PK   ? = cacando ele, mas so bate com caveira
   if marca then h = h:sub(1, -3) end
   local abriram = marca ~= nil and cfg.abrirJunto == true
-  local manda = abriram or cfg.ajudarSempre == true -- pedido do dono: qualquer PvP, todos vao correndo, mesmo com limite de mortes
+  local manda = abriram -- so quando voce abriu PK a lista de 1 hora nao segura (limite.lua)
   if not cfg.rotas[h] then h = Pala.huntAqui(a) end
   if not manda and Pala.limiteBloqueado(pk) then
-    local r = type(cfg.limite) == "table" and type(cfg.limite.ig) == "table" and cfg.limite.ig[pk:lower()] or nil
-    responder(nome, pk, "limite", r and (3600 - os.time() + (tonumber(r.t) or 0)) / 60 or 0)
+    responder(nome, pk, "limite", Pala.limiteFalta(pk))
     evito = { pk = pk, hunt = h, de = nome, t = now } return
   end -- ja matou demais: por 1 h nao vou atras dele
+  local la = not manda and Pala.limiteOnde(h)
+  if la then -- o chamado e contra outro, mas quem esta na lista acabou de me matar nessa hunt
+    responder(nome, la, "limite", Pala.limiteFalta(la))
+    evito = { pk = la, hunt = h, de = nome, t = now } return
+  end
   if chamado and not chamado.fim and now - chamado.t < FRESCO and not mesmaNave(chamado.de, nome) then return end -- ja estou indo ajudar outro PC: um de cada vez
   chamado = { de = nome, pk = pk, pos = a, alvo = b, hp = tonumber(hp), hunt = h, t = now, manda = manda or nil, abri = abriram and marca == "!" or nil }
 end

@@ -165,7 +165,7 @@ do -- modo task: comeca desligado
 end
 do -- morreu X vezes para o mesmo player: ignora ele por 1 hora e segue upando
   local w, op = c.botao(24), { [0] = 1, 2, 3, 5, 5, 10 }
-  w:setTooltip("Morreu esse tanto de vezes para o MESMO player: ignora ele por 1 hora e segue upando em outra hunt. Contra os outros, volta a ajudar em 15 min. Cada clique muda o numero")
+  w:setTooltip("Morreu esse tanto de vezes para o MESMO player: ignora ele por 1 hora e segue upando em outra hunt. Contra os outros continua ajudando. Se VOCE abrir PK nele, todos vao mesmo assim. Cada clique muda o numero")
   table.insert(vivos, function()
     local m, n, ig = cfg.limiteMortes, Pala.limiteConta(), Pala.limiteIgnorados()
     Pala.pintar(w, m > 0)

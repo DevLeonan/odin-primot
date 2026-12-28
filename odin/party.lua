@@ -12,7 +12,8 @@ Pala.switch("socorroNick", "Socorro pelo nick", "Cadastre um char de cada comput
 -- ligado nos PCs do dono; para os amigos a escolha e deles, porque quem pega a caveira e o char deles
 if cfg.abrirJunto == nil then cfg.abrirJunto = cfg.padraoVer == nil or tostring(cfg.padraoVer):find("%-n$") ~= nil end
 if cfg.ajudarSempre == nil then cfg.ajudarSempre = true end
-Pala.switch("ajudarSempre", "Ajudar em qualquer PvP", "Um PC ligado esta em PvP: os outros largam a hunt e vao correndo, sempre, mesmo depois de morrer varias vezes para o mesmo player. Desligado: vale o limite de mortes")
+Pala.switch("ajudarSempre", "Ajudar em qualquer PvP", "Um PC ligado esta em PvP: os outros largam a hunt e vao correndo, contra qualquer player. So nao vao contra quem ja matou o limite de mortes: esse fica 1 hora na lista. Desligado: depois do limite esperam 15 min antes de ajudar contra os outros")
+if not cfg.listaV1 then cfg.listaV1 = true if (tonumber(cfg.limiteMortes) or 0) == 0 then cfg.limiteMortes = 3 end end -- 28/12: a lista de 1 hora ligada em todos os PCs. Depois disto o numero e seu
 Pala.switch("abrirJunto", "Abrir PK junto", "Quem esta ligado abriu PK em alguem: os chars deste PC vao na hora e batem no alvo, mesmo sem caveira e mesmo com limite de mortes. CUIDADO: os seus chars pegam caveira. Desligado: vao, mas so batem em quem tem caveira")
 macro(1500, function() local t = Pala.socorroTexto() if soc:getText() ~= t then soc:setText(t) end end)
 local bAceitar = Pala.botao("ACEITAR O CONVITE DA NAVE", function() local p = Pala.redePedido if p then Pala.redeAceitar(p.nome) Pala.redeOuvir(p.nome, "N", p.m) end end)
