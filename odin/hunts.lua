@@ -353,6 +353,9 @@ function Pala.melhorCave()
   local a = atual()
   if not POR[a] then return a end -- cave sua: nao mexe
   if Pala.taskEspera() and livre(a) and not barrada(a) and lvl() >= POR[a][3] * 0.6 then return a end -- morri nela: nao espera a lista das tasks, senao volta para morrer de novo
+  -- MISSAO DIARIA (diaria.lua): enquanto algum char da nave tiver missao aberta, e la que se caca. Com PK nela sai como sempre, mas tenta de novo em 20 min
+  local d = Pala.diariaHunt and Pala.diariaHunt()
+  if d and Pala.podeHunt(d) and not Pala.huntDeOutroMeu(d) and math.max(cfg.cheias[d] or 0, tonumber(pkHunts()[d]) or 0) - os.time() < math.max(0, (tonumber(cfg.trocaMin) or 0) * 60 - 1200) then return d end
   Pala.huntNova(a) -- guarda o level de agora: e ele que diz, la na frente, quais hunts sao novas
   if guardada and now - quando < 5000 and guardada.de == a then return guardada.para end
   local melhor, notaAtual = nil, nil

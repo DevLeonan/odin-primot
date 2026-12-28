@@ -39,12 +39,19 @@ local function hora() return os.time() end
 local function tempo(s) s = math.max(0, math.floor(s)) return s >= 3600 and string.format("%dh%02d", math.floor(s / 3600), math.floor(s % 3600 / 60)) or math.floor(s / 60) .. " min" end
 
 -- ---------------------------------------------------------------- o que eu posso fazer
-local function serve(b) -- level que a porta pede, e boss que ja me venceu: so de novo 20 levels acima ou depois de 7 dias
+-- o que cada um larga (58 bosses contados em 26 a 28/12): boss coins por morte. Entre os que ja me venceram, tento primeiro os que mais pagam
+local PAGA = { ["The Dread Maiden"] = 0.83, ["Sight of Surrender"] = 0.8, ["True Asura"] = 0.78, ["Magma Bubble"] = 0.75, ["Darklight Vanguard"] = 0.67, Urmahlullu = 0.6, ["Scarlett Etzel"] = 0.44 }
+local function serve(b) -- level que a porta pede, e boss que ja me venceu. Fugi vivo: tento de novo assim que liberar. Morri 2 vezes seguidas nele, ou nem arranhei: 10 levels acima ou 2 dias
   if math.max(tonumber(B.pede[b.nome]) or 0, PEDE[b.nome] or 0) > lvl() then return false end
   if (tonumber(B.trava[b.nome]) or 0) > hora() then return false end -- pede outra coisa (terminar todas as tasks): tento de novo amanha
   local f = B.nao[b.nome]
-  if type(f) == "table" and lvl() < (tonumber(f.lvl) or 0) + 20 and hora() - (tonumber(f.t) or 0) < 604800 then return false end
+  if type(f) == "table" and ((tonumber(f.mortes) or 0) >= 2 or (tonumber(f.hp) or 0) >= 90) and lvl() < (tonumber(f.lvl) or 0) + 10 and hora() - (tonumber(f.t) or 0) < 172800 then return false end
   return true
+end
+local function doDia() -- bosses mortos e boss coins de hoje
+  local d = os.date("%d/%m")
+  if type(B.dia) ~= "table" or B.dia.d ~= d then B.dia = { d = d, n = 0, m = 0 } end
+  return B.dia
 end
 local function falta(b) return math.max(0, (tonumber(B.prox[b.nome]) or 0) - hora()) end
 function Pala.bossConta() -- prontos agora, quantos eu faco, segundos ate o proximo
@@ -102,7 +109,7 @@ end
 local function acabar(motivo)
   local r = B.run
   if type(r) ~= "table" then return end
-  B.fez, B.run = r.id, nil
+  B.fez, B.run, B.ultima = r.id, nil, hora()
   mudar(nil)
   texto, alvo, luta = "", nil, nil
   if TargetBot.isOn() then TargetBot.setOff() end
@@ -151,7 +158,7 @@ local function ocupadoComOutra()
     or Pala.explorando() or hppercent() <= 0
 end
 local function verificar(noTemplo)
-  if Pala.bossando() or not cfg.bossAuto or not cfg.afk or souMC() or os.time() - cfg.pvpVisto < 600 then return end
+  if Pala.bossando() or not cfg.bossAuto or not cfg.afk or souMC() or os.time() - cfg.pvpVisto < 180 then return end
   if noTemplo then if type(cfg.caca) == "table" or Pala.medindo() or Pala.recarregando or hppercent() <= 0 then return end
   elseif CaveBot.isOff() or isInPz() or now - carregou < 60000 or ocupadoComOutra() then return end
   if B.parouEm and hora() - B.parouEm < 21600 then return end
@@ -159,14 +166,17 @@ local function verificar(noTemplo)
   local function ver(n, tot, r)
     resta = resta or r
     if tot > 0 then
-      if n >= tot then algum = true else todos = false end
+      if n > 0 then algum = true end
+      if n < tot then todos = false end
     end
   end
   local meus, total = Pala.bossConta()
   ver(meus, total)
   for _, s in ipairs(mcs()) do local x = s.boss if type(x) == "table" and x.on then ver(tonumber(x.n) or 0, tonumber(x.tot) or 0, x.resta) end end
-  if algum and not todos then primeiroPronto = primeiroPronto or now else primeiroPronto = nil end -- espera ate 40 min pelos outros, para irem juntos
-  if algum and todos or primeiroPronto and now - primeiroPronto > 2400000 or resta and now - pausou > 90000 then
+  if algum and not todos then primeiroPronto = primeiroPronto or now else primeiroPronto = nil end
+  -- liberou algum: espera 15 min pelos outros e vai. Ja estou no templo com a nave: faz na hora. Os que sobraram da ultima rodada (porta ocupada), 1 h depois
+  local descanso = hora() - (tonumber(B.ultima) or 0) > 3600
+  if algum and (todos or descanso and (noTemplo or now - primeiroPronto > 900000)) or resta and now - pausou > 90000 then
     primeiroPronto = nil
     comecar(hora(), resta and "faltaram alguns" or "todos liberados")
     return true
@@ -403,11 +413,13 @@ end
 local function proximo() -- boss, ou nil e quantos segundos vale a pena esperar
   local com, espera = outrosEm(), nil
   local faixa = nil
-  local livres = {}
+  local livres, revanche = {}, {}
   for _, b in ipairs(LISTA) do
-    if faixa and b.hp > faixa then break end -- so passa para os mais fortes quando acabar os desta vida
-    if B.run.teto and b.hp > B.run.teto then break end -- perdi um desta forca: nao subo para os mais fortes
-    if serve(b) then
+    local perdeu = type(B.nao[b.nome]) == "table"
+    if perdeu then -- ja me venceu: fica para o fim, depois de garantir os outros, e nunca duas vezes na mesma rodada
+      if serve(b) and falta(b) <= 0 and not com[b.nome] and not (ocupado[b.nome] and (ocupado[b.nome].n >= 3 or ocupado[b.nome].ate > now)) then revanche[#revanche + 1] = b end
+    elseif faixa and b.hp > faixa or B.run.teto and b.hp > B.run.teto then -- os mais fortes so depois dos desta vida, e nunca acima de um que me venceu agora
+    elseif serve(b) then
       local f = falta(b)
       if f <= 0 then
         local o = ocupado[b.nome]
@@ -418,18 +430,24 @@ local function proximo() -- boss, ou nil e quantos segundos vale a pena esperar
       elseif f <= 90 then faixa, espera = b.hp, math.min(espera or 999, f) end
     end
   end
+  if #livres == 0 and not espera and #revanche > 0 then
+    table.sort(revanche, function(x, y) local a, c = PAGA[x.nome] or 0, PAGA[y.nome] or 0 if a ~= c then return a > c end return x.nome < y.nome end)
+    return revanche[1]
+  end
   if #livres == 0 then return nil, espera end
   return livres[(minhaVez() - 1) % #livres + 1]
 end
 
 local function perdi(motivo) -- nao aguentei: paro aqui, e este boss so de novo mais forte
   local r = B.run
-  B.nao[alvo.nome] = { lvl = lvl(), t = hora(), m = motivo }
+  local antes = type(B.nao[alvo.nome]) == "table" and B.nao[alvo.nome] or {}
+  local morreu = motivo:find("^morri") ~= nil
+  B.nao[alvo.nome] = { lvl = lvl(), t = hora(), m = motivo, hp = luta and luta.hp or nil, mortes = morreu and (tonumber(antes.mortes) or 0) + 1 or 0 }
   anota("NAO AGUENTEI " .. alvo.nome .. ": " .. motivo .. (luta and luta.hp and ", ele ficou com " .. luta.hp .. "%" or ""))
   r.dentro, r.perdi = nil, (r.perdi or 0) + 1
   r.teto = math.min(r.teto or 9999, alvo.hp)
   r.limite = "meu limite foi " .. alvo.nome
-  if r.perdi >= 3 or (r.mortes or 0) >= 2 then r.parar = r.limite end
+  if r.perdi >= 7 or (r.mortes or 0) >= 2 then r.parar = r.limite end
   g_game.cancelAttackAndFollow()
   saveConfig()
 end
@@ -570,6 +588,7 @@ macro(200, function()
       r.n = (r.n or 0) + 1
       B.feito[alvo.nome] = (tonumber(B.feito[alvo.nome]) or 0) + 1
       B.nao[alvo.nome], r.dentro = nil, nil
+      doDia().n = doDia().n + 1
       anota("MATEI " .. alvo.nome .. " em " .. math.floor(seg) .. " s, menor vida " .. luta.meuMin .. "%. " .. tostring(luta.loot or luta.ult or ""))
       Pala.aviso("BOSS MORTO: " .. alvo.nome .. " em " .. math.floor(seg) .. " s!", "ok")
       saveConfig()
@@ -595,6 +614,7 @@ macro(200, function()
     local l = {}
     r.moedas = (r.moedas or 0) + (corpo and corpo.peguei[49368] or 0)
     B.moedas = (tonumber(B.moedas) or 0) + (corpo and corpo.peguei[49368] or 0)
+    doDia().m = doDia().m + (corpo and corpo.peguei[49368] or 0)
     for id, q in pairs(corpo and corpo.peguei or {}) do l[#l + 1] = id .. "x" .. q end
     anota("loot guardado: " .. (#l > 0 and table.concat(l, ", ") or "nada no corpo") .. (corpo and corpo.cheia and " (faltou lugar em todas as BPs)" or ""))
     if corpo and corpo.cheia then Pala.aviso("BOSSES: TODAS as suas BPs estao cheias. Ficou loot no corpo de " .. alvo.nome .. ".", "perigo") end
@@ -629,8 +649,56 @@ macro(200, function()
   end
 end)
 
+-- ---------------------------------------------------------------- um char conta para o outro como estao os bosses e a missao: tabela.lua mostra, diaria.lua escolhe a hunt
+local ARQT = "/bot/" .. modules.game_bot.contentsPanel.config:getCurrentOption().text .. "/nave/boss_"
+function Pala.bossTabela()
+  local l = {}
+  for _, b in ipairs(LISTA) do
+    local x = { n = b.nome }
+    local pede = math.max(tonumber(B.pede[b.nome]) or 0, PEDE[b.nome] or 0)
+    if pede > lvl() then x.lv = pede
+    elseif (tonumber(B.trava[b.nome]) or 0) > hora() then x.tr = B.trava[b.nome]
+    else
+      if falta(b) > 0 then x.t = B.prox[b.nome] end
+      local f = B.nao[b.nome]
+      if type(f) == "table" then x.p = f.m if not serve(b) then x.no = true end end
+    end
+    if Pala.bossando() and dentro() and alvo and alvo.nome == b.nome then x.ag = true end
+    l[#l + 1] = x
+  end
+  local d = doDia()
+  return { nome = player:getName(), voc = cfg.voc, lvl = lvl(), hora = hora(), l = l, hj = d.n, mo = d.m, tot = B.moedas, d = Pala.diariaEstado and Pala.diariaEstado() or nil, cham = Pala.bossando() or nil }
+end
+local gravadoT, gravouT = "", -1e9
+macro(3000, function()
+  local t = Pala.bossTabela()
+  local h = t.hora t.hora = 0
+  local ok, s = pcall(json.encode, t)
+  if not ok or s == gravadoT and now - gravouT < 60000 then return end
+  gravadoT, gravouT, t.hora = s, now, h
+  pcall(function() g_resources.writeFileContents(ARQT .. player:getName():gsub("[^%w]", "_") .. ".json", json.encode(t)) end)
+end)
+local tabOutros, tabOutrosEm = {}, -1e9
+function Pala.bossDosOutros(soNave) -- os outros chars deste PC; soNave: so os que me seguem
+  if now - tabOutrosEm > 3000 then
+    tabOutros, tabOutrosEm = {}, now
+    for _, s in ipairs(Pala.meusChars and Pala.meusChars() or {}) do
+      local arq = ARQT .. tostring(s.nome):gsub("[^%w]", "_") .. ".json"
+      local ok, d = pcall(function() return s.nome ~= player:getName() and g_resources.fileExists(arq) and json.decode(g_resources.readFileContents(arq)) end)
+      if ok and type(d) == "table" and type(d.l) == "table" and hora() - (tonumber(d.hora) or 0) < 300 then tabOutros[#tabOutros + 1] = d end
+    end
+  end
+  if not soNave then return tabOutros end
+  local l, meu = {}, {}
+  for _, s in ipairs(mcs()) do meu[tostring(s.nome)] = true end
+  for _, d in ipairs(tabOutros) do if meu[d.nome] then l[#l + 1] = d end end
+  return l
+end
+
 -- ---------------------------------------------------------------- painel
 Pala.titulo("Bosses", true)
+Pala.botao("VER BOSSES E MISSAO", function() if Pala.abrirBosses then Pala.abrirBosses() end end)
+Pala.switch("diariaOn", "Fazer a missao diaria", "Enquanto a missao diaria de algum char da nave estiver aberta, a hunt e a dela. PvP, socorro e bosses passam na frente")
 Pala.switch("bossAuto", "Fazer os bosses sozinho", "Quando os 12 h de espera acabam, a nave se separa no templo, cada char faz os seus bosses do mais fraco ao mais forte, para no primeiro que nao aguentar e todos voltam para a hunt")
 Pala.slider("bossFuga", "Sair da sala com %d%% de vida", 0, 80)
 local info = Pala.texto("")

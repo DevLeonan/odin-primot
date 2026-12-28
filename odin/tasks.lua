@@ -178,6 +178,18 @@ local function ritmos(hunt)
   end
   return r
 end
+-- hunt -> quantos destes bichos ela da por hora (missao diaria)
+function Pala.taskHuntsDe(lista)
+  local quero, r = {}, {}
+  for _, b in ipairs(lista) do quero[tostring(b):lower()] = true end
+  for hunt in pairs(cfg.rotas) do
+    local mobs, total = mobsDa(hunt)
+    local n = 0
+    for nome, q in pairs(mobs or {}) do if quero[nome] then n = n + q end end
+    if n > 0 and total > 0 and n / total >= 0.1 then r[hunt] = killsPorHora(hunt) * n / total end
+  end
+  return r
+end
 local contas, contasEm = nil, -1e9
 local function fazer()
   if contas and not mudou and now - contasEm < 15000 then return contas end

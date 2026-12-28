@@ -41,7 +41,7 @@ local function bancos()
 end
 
 -- ---------------------------------------------------------------- a janela
-local W, H, CW = 780, 490, 184
+local W, H, CW = 780, 548, 184
 local win = setupUI(string.format([[
 UIWidget
   id: odinMenu
@@ -174,6 +174,8 @@ do -- morreu X vezes para o mesmo player: ignora ele por 1 hora e segue upando
   w.onClick = function() cfg.limiteMortes = op[cfg.limiteMortes] or 0 Pala.refresh("limiteMortes") atualizar() saveConfig() end
 end
 c.acao(function() return Pala.bossando() and "PARAR OS BOSSES" or Pala.bossResumo and Pala.bossResumo() or "BOSSES" end, function() if Pala.bossAgora then Pala.bossAgora() end end, "A nave se separa, cada char faz os seus bosses do mais fraco ao mais forte e todos voltam para a hunt. Sozinho ele ja vai quando as 12 h acabam")
+c.acao("ESPERA DOS BOSSES E MISSAO", function() Pala.abrirBosses() end, "Quanto falta para cada boss e a missao diaria, um char do lado do outro")
+c.liga("diariaOn", "Missao diaria primeiro", "A hunt e a da missao diaria enquanto algum char da nave nao terminar. Paga boss coin")
 c.liga("evitarCheia", "Fugir de hunt cheia")
 c.ir("Escolher a hunt", "Cave", "Escolher a hunt")
 c.ir("Ver as tasks", "Cave", "Modo task")

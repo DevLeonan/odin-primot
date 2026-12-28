@@ -425,6 +425,12 @@ macro(1000, function()
     if o.zerar then E.dados, E.mortes = {}, 0 end
     E.maxMortes = o.maxMortes
     comecar(o.lista)
+  elseif o.acao == "perguntar" and tostring(o.texto):find("^!%l[%l ]*$") then -- um comando do servidor, e o que ele responde em 6 s
+    local ate = now + 6000
+    local function ouvi(t) if now < ate and #tostring(t) < 900 then Pala.arquivo("resposta.txt", o.texto .. " -> " .. tostring(t)) end end
+    if not Pala.perguntaOuve then onTextMessage(function(_, t) if Pala.perguntaOuve then Pala.perguntaOuve(t) end end) onTalk(function(n, _, _, t) if Pala.perguntaOuve then Pala.perguntaOuve(tostring(n) .. ": " .. tostring(t)) end end) end
+    Pala.perguntaOuve = ouvi
+    say(o.texto)
   elseif o.acao == "socorro" then Pala.socorroOuvir("X", tostring(o.de), tostring(o.m)) -- treino: faz de conta que um amigo ligado pediu ajuda
   elseif o.acao == "limite" then -- treino do limite de mortes: n = conta, pk = player, ha = segundos atras, zerar = acaba
     Pala.limiteConta()

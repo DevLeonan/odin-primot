@@ -144,7 +144,7 @@ onCreatureHealthPercentChange(function(c, hpp)
   local nome = c:getName():lower()
   s.kills = s.kills + 1
   s.por[nome] = (s.por[nome] or 0) + 1
-  Pala.kills = s.kills
+  Pala.kills, Pala.killsPor = s.kills, s.por
 end)
 macro(30000, function()
   for id, t in pairs(mortos) do if now - t > 30000 then mortos[id] = nil end end
