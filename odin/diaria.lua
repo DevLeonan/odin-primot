@@ -68,19 +68,21 @@ local function lerChat()
   local K = modules.game_console
   local bar = K and K.consoleTabBar
   if not bar then return end
-  local achei
-  for _, aba in ipairs(bar:getTabs()) do
+  local achei, abas, linhas = nil, bar.getTabs and bar:getTabs() or bar.tabs or {}, 0
+  for _, aba in pairs(abas) do
     local p = bar:getTabPanel(aba)
     local buf = p and p:getChildById("consoleBuffer")
     for _, w in ipairs(buf and buf:getChildren() or {}) do
       local t = w:getText()
+      linhas = linhas + 1
       if type(t) == "string" and t:find("Task: ?%[Daily Task%].*atual:") then achei = t end
     end
   end
   if achei then Pala.diariaLer(achei) end
+  if not achei and not Pala.diariaChat and linhas > 0 then Pala.diariaChat = true anota("chat lido: " .. linhas .. " linhas, sem a missao") end
   return achei ~= nil
 end
-Pala.diariaLerChat = function() local ok, r = pcall(lerChat) return ok and r end
+Pala.diariaLerChat = function() local ok, r = pcall(lerChat) if not ok and not Pala.diariaChat then Pala.diariaChat = true anota("chat: " .. tostring(r):sub(1, 150)) end return ok and r end
 for _, ms in ipairs({ 1500, 6000, 20000 }) do schedule(ms, Pala.diariaLerChat) end
 
 -- entre um login e outro o servidor pode nao dizer o progresso: conto os bichos daqui. So serve para mostrar, e para nao ficar la para sempre se o aviso do fim escapar
