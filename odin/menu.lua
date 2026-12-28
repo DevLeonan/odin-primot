@@ -215,6 +215,7 @@ c.acao(function() return Pala.semParede() and "LIGAR MW" or "PARAR MW" end, func
 c.liga("eRing", "ENERGY RING", "Na briga poe e tira o anel sozinho, na melhor porcentagem da vocacao deste char. Mago: entra no lugar do utamo")
 c.liga("revide", "Revidar PK", "Quem bater primeiro com caveira leva a nave toda")
 c.liga("cacaSemCaveira", "Bater sem caveira", "CUIDADO: voce pega caveira")
+c.liga("abrirJunto", "Abrir PK junto", "Um PC ligado abriu PK: os chars daqui vao e batem no mesmo alvo, mesmo sem caveira. CUIDADO: pegam caveira")
 c.liga("radar", "Radar de players")
 c.liga("rivaisHud", "Cartao dos rivais")
 c.ir("Todas de PVP", "PVP", "Revidar PK")

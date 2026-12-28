@@ -299,6 +299,8 @@ function Pala.cacaChegou() return false end
 function Pala.cacaGuardando() return false end -- socorro: esperando o PK voltar, na entrada da hunt atacada
 function Pala.socorroViu() end
 function Pala.podeSemCaveira() return false end
+function Pala.abriPk() end -- o player em quem EU bati primeiro, na mao
+function Pala.cacaNoLocal() end
 function Pala.esperandoGold() return false end
 -- resposta do servidor ao !bless: "ok", "sem" (falta gold) ou nil (nao e resposta). Olhar um player chamado "Dinheiro" ja foi lido como falta de gold
 function Pala.lerBless(t)

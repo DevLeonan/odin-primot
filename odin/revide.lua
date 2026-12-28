@@ -3,6 +3,7 @@
 -- Atacar player com essas caveiras nao da caveira. Amarela: ele bateu em MIM enquanto eu estava com caveira (quem bate em caveira nao ganha uma).
 -- So quem apanhou ve a amarela, e para esse e defesa: tambem nao da frag. Para os outros da nave ele aparece sem caveira, e esses nao batem
 local CAVEIRA = { [3] = "branca", [4] = "vermelha", [5] = "preta" }
+local foco -- alvo da nave
 local briga = {} -- nome -> { quem = "ele" ou "eu", t = ultimo golpe, bateu = ultimo golpe dele }
 local function bateuEmMim(nome) local b = briga[nome] return b ~= nil and b.bateu ~= nil and now - b.bateu < 60000 end
 function Pala.comCaveira(c) return c ~= nil and (CAVEIRA[c:getSkull()] ~= nil or c:getSkull() == 1 and bateuEmMim(c:getName())) end
@@ -110,6 +111,24 @@ function Pala.pvpAtivo()
   if t and t:isPlayer() and Pala.alvoVivo(t) and not Pala.aliado(t) and not Pala.ignorado(t:getName()) then return t:getName() end
 end
 
+-- VOCE ABRIU PK: marcou um player na mao e bateu nele antes de ele bater em voce. So conta com golpe dado (um clique sem querer no modo seguro nao
+-- tira ninguem da hunt) e so quando nao foi o bot que escolheu o alvo. Vale ate 15 s depois do ultimo golpe, ou ate voce soltar com Esc
+local abri = nil -- { n, t }
+macro(200, function()
+  if hppercent() <= 0 or isInPz() then abri = nil return end
+  local t = g_game.getAttackingCreature()
+  local n = t and t:isPlayer() and Pala.alvoVivo(t) and t:getName() or nil
+  if n and (Pala.aliado(t) or Pala.protegido(n) or Pala.ignorado(n)) then n = nil end
+  if abri and (n == abri.n or briga[abri.n] and now - briga[abri.n].t < 3000) then abri.t = now
+  elseif n and not foco and briga[n] and briga[n].quem == "eu" and now - briga[n].t < 3000 then
+    abri = { n = n, t = now }
+    Pala.arquivo("revide.txt", "VOCE ABRIU PK em " .. n .. ": chamando todos")
+  end
+  if abri and (now - abri.t > 15000 or Pala.ignorado(abri.n) or jaMorreu(abri.n)) then abri = nil end
+end)
+onKeyDown(function(k) if k == "Escape" then abri = nil end end)
+function Pala.abriPk() return abri and abri.n or nil end
+
 -- divida: quem abriu PK em nos continua marcado por 15 min, mesmo se fugir. Apareceu com caveira, todos voltam nele
 local divida = {}
 function Pala.revideDivida(nome) return (divida[nome] or 0) > now end
@@ -145,7 +164,7 @@ function Pala.meuPk()
 end
 
 -- ---------------------------------------------------------------- alvo da nave: o lider escolhe e todos usam o mesmo
-local foco, inicio, vistoEm, desiste = nil, nil, 0, {}
+local inicio, vistoEm, desiste = nil, 0, {}
 function Pala.focoPk() return foco end
 function Pala.revidando() return foco ~= nil end
 local doCompanheiro

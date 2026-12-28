@@ -9,6 +9,9 @@ Pala.titulo("Naves da party", true)
 local info = Pala.texto("")
 local soc = Pala.texto("", "#9df0ae")
 Pala.switch("socorroNick", "Socorro pelo nick", "Cadastre um char de cada computador, e cada um cadastra um seu. Nao precisa de party: qualquer PvP em um, os outros largam a hunt e vao ajudar")
+-- ligado nos PCs do dono; para os amigos a escolha e deles, porque quem pega a caveira e o char deles
+if cfg.abrirJunto == nil then cfg.abrirJunto = cfg.padraoVer == nil or tostring(cfg.padraoVer):find("%-n$") ~= nil end
+Pala.switch("abrirJunto", "Abrir PK junto", "Quem esta ligado abriu PK em alguem: os chars deste PC vao na hora e batem no alvo, mesmo sem caveira e mesmo com limite de mortes. CUIDADO: os seus chars pegam caveira. Desligado: vao, mas so batem em quem tem caveira")
 macro(1500, function() local t = Pala.socorroTexto() if soc:getText() ~= t then soc:setText(t) end end)
 local bAceitar = Pala.botao("ACEITAR O CONVITE DA NAVE", function() local p = Pala.redePedido if p then Pala.redeAceitar(p.nome) Pala.redeOuvir(p.nome, "N", p.m) end end)
 bAceitar:setTooltip("Os seus chars passam a entrar na nave que ele montar. Voce sai quando quiser no botao SAIR")

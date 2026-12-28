@@ -210,7 +210,7 @@ macro(50, function()
   -- finalizador: player quase morto recebe tudo, sem guardar mana
   local final = cfg.pvpFinal and ehPlayer and target:getHealthPercent() <= cfg.pvpFinalHp
   local revide = ehPlayer and Pala.revidando() and Pala.focoPk() == target:getName() -- PK com caveira que bateu primeiro
-  if revide and not Pala.comCaveira(target) then return end
+  if revide and not Pala.comCaveira(target) and not Pala.podeSemCaveira(target:getName()) then return end
   if ehPlayer and Pala.cercoQuer(target) then return end -- qualquer magia agora deixaria a parede sem sair
   if manapercent() < cfg.manaMin and not final and not revide then return end
   if ehPlayer and not cfg.atacarPlayer and not revide then return end

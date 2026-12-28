@@ -67,7 +67,7 @@ function Pala.limiteVer()
     for _, r in ipairs(s and type(s.lim) == "table" and s.lim or {}) do if (tonumber(r.n) or 0) >= max then estourou(nome, r) end end
   end
   local c = cfg.caca
-  if type(c) == "table" and c.reforco and hppercent() > 0 and Pala.limiteNega(c.nome) then Pala.pararCaca("limite de mortes, volto a upar") end
+  if type(c) == "table" and c.reforco and not c.manda and hppercent() > 0 and Pala.limiteNega(c.nome) then Pala.pararCaca("limite de mortes, volto a upar") end
 end
 
 local vivo = hppercent() > 0

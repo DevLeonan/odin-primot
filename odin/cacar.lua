@@ -20,7 +20,7 @@ function Pala.cacaAtiva() return alvo() ~= nil and fase ~= nil and fase ~= "espr
 function Pala.cacaGuardando() return fase == "guarda" and not Pala.naveMC() end
 function Pala.cacaHunt() return Pala.cacaAtiva() and indoPara or nil end
 -- o lider conta para os MCs quem estamos cacando e se vale bater sem caveira
-function Pala.cacaEstado() return alvo() and { n = alvo(), s = cfg.cacaSemCaveira or nil, c = Pala.cacaCorre() or nil, t = status } or nil end
+function Pala.cacaEstado() return alvo() and { n = alvo(), s = (cfg.cacaSemCaveira or cfg.caca.abri) and true or nil, c = Pala.cacaCorre() or nil, t = status } or nil end
 function Pala.cacaInfo()
   if Pala.naveMC() then
     local L = Pala.naveLider()
@@ -76,7 +76,13 @@ function Pala.correrDireto(dest, parado)
 end
 function Pala.podeSemCaveira(nome)
   if not nome then return false end
-  if alvo() and not Pala.naveMC() then return cfg.cacaSemCaveira == true and alvo():lower() == nome:lower() end
+  if cfg.abrirJunto then -- um char meu, aqui do lado, abriu PK nele
+    if Pala.abriPk() == nome then return true end
+    for _, s in ipairs(Pala.naveEstados()) do if s.ab == nome and (s.hp or 0) > 0 then return true end end
+    local l = Pala.naveMC() and Pala.naveLider()
+    if l and l.ab == nome then return true end
+  end
+  if alvo() and not Pala.naveMC() then return (cfg.cacaSemCaveira == true or cfg.caca.abri == true) and alvo():lower() == nome:lower() end
   local L = Pala.naveMC() and Pala.naveLider()
   return L ~= nil and L ~= false and type(L.caca) == "table" and L.caca.s == true and tostring(L.caca.n):lower() == nome:lower()
 end
@@ -636,12 +642,16 @@ partir = function(nome)
   if Pala.noTemplo() then Pala.iniciarIda("cacando " .. alvo(), true) else Pala.voltarTemplo("cacando " .. alvo(), "cave") end
 end
 -- a nave esta brigando com ele em tal hunt: nao precisa procurar com exiva
-function Pala.cacarReforco(nome, hunt)
-  if Pala.limiteNega(nome) then return false end
+function Pala.cacaNoLocal() -- caca que VOCE mandou, e ja cheguei perto dele: hora de chamar os outros PCs
+  local c = cfg.caca
+  if alvo() and not c.reforco and not c.teste and fase == "rastrear" and not isInPz() and Pala.cacaPertoDele() then return c.nome end
+end
+function Pala.cacarReforco(nome, hunt, manda) -- manda: voce abriu PK, nao e o limite de mortes que segura
+  if not manda and Pala.limiteNega(nome) then return false end
   local antes = cfg.cacaNome
   comecar(nome)
   if not cfg.caca or cfg.caca.nome ~= nome then return false end
-  cfg.caca.reforco, cfg.cacaNome = true, antes
+  cfg.caca.reforco, cfg.cacaNome, cfg.caca.manda = true, antes, manda and true or nil
   if Pala.huntAqui() == hunt and not Pala.noTemplo() and not isInPz() then
     indoPara = hunt
     Pala.cancelarIda()

@@ -11,6 +11,8 @@ local BASE = "/bot/" .. modules.game_bot.contentsPanel.config:getCurrentOption()
 local ARQ_L, ARQ_X = BASE .. "socorro_ligados.json", BASE .. "socorro_chamado.json"
 if cfg.socorroNick == nil then cfg.socorroNick = true end
 if type(cfg.socorroGuarda) ~= "number" then cfg.socorroGuarda = 5 end
+-- VOCE ABRIU PK (bateu primeiro, na mao, ou CACAR PLAYER ja perto dele): chama todos. Com "Abrir PK junto" ligado neste PC, os chars daqui vao mesmo com o
+-- limite de mortes e batem no alvo ainda que ele esteja sem caveira. Desligado: vao, mas so batem em quem tem caveira.
 -- TODO PvP de quem esta ligado e atendido, na hora: cacando, parado no templo ou no meio de uma caca. So nao vai quem esta morto, brigando,
 -- com o player em IGNORAR, ou quando VOCE mexeu: PARAR TUDO (5 min) ou andar com as teclas no meio da ida (2 min)
 local function perto(a, b) return a and b and a.z == b.z and getDistanceBetween(a, b) or 999 end
@@ -158,6 +160,24 @@ local function receberFicha(nome, s)
     anota("ligado com " .. lider .. " (" .. #l .. " chars), pelo nick " .. nome)
   end
 end
+-- quem foi chamado responde: "vou" ou por que nao vai. Sem isso parecia que o outro PC estava quebrado
+local MOTIVO = { vou = "esta indo ajudar", limite = "nao vai: ja morreu demais para ele", tregua = "nao vai agora: esperando depois de morrer demais", ignorado = "nao vai: ele esta em IGNORAR la",
+  parado = "nao vai: apertaram PARAR TUDO la", teclas = "nao vai: estao andando na mao la", brigando = "nao vai agora: tambem esta em PvP", rota = "nao vai: nao sabe o caminho", desligado = "nao vai" }
+local respondi = {}
+local function responder(de, pk, m, min)
+  if not chefe() or type(de) ~= "string" then return end
+  local k = de .. pk .. m
+  if now - (respondi[k] or -1e9) < 60000 then return end
+  respondi[k] = now
+  Pala.partyMandar("X", "!" .. m .. ";" .. pk .. ";" .. math.max(0, math.ceil(min or 0)), { para = de, ttl = 12000 })
+end
+local function receberResposta(nome, s)
+  local m, pk, min = s:match("^!(%a+);([^;]+);(%d+)$")
+  if not m or not MOTIVO[m] or #pk > 40 then return end
+  local t = nome .. " " .. MOTIVO[m] .. (tonumber(min) > 0 and " (mais " .. min .. " min)" or "")
+  anota("resposta: " .. t .. " [" .. pk .. "]")
+  Pala.aviso(t .. ".", m == "vou" and "ok" or "perigo")
+end
 local function receberChamado(nome, s)
   if s == "-" then if chamado and mesmaNave(chamado.de, nome) then chamado.fim = true end return end
   if evito and s == "+" .. evito.pk then evito = nil end
@@ -165,15 +185,23 @@ local function receberChamado(nome, s)
   local pk, a, b, hp, h = s:match("^([^;]+);([%d,]+);([%d,]+);(%d+);(.+)$")
   a, b = a and p3(a), b and p3(b)
   if not a or not b or #pk > 40 or Pala.meuChar(pk) or Pala.protegido(pk) then return end
+  local marca = h:match(";([!?])$") -- ! = voce abriu PK   ? = cacando ele, mas so bate com caveira
+  if marca then h = h:sub(1, -3) end
+  local manda = marca ~= nil and cfg.abrirJunto == true
   if not cfg.rotas[h] then h = Pala.huntAqui(a) end
-  if Pala.limiteBloqueado(pk) then evito = { pk = pk, hunt = h, de = nome, t = now } return end -- ja matou demais: por 1 h nao vou atras dele
+  if not manda and Pala.limiteBloqueado(pk) then
+    local r = type(cfg.limite) == "table" and type(cfg.limite.ig) == "table" and cfg.limite.ig[pk:lower()] or nil
+    responder(nome, pk, "limite", r and (3600 - os.time() + (tonumber(r.t) or 0)) / 60 or 0)
+    evito = { pk = pk, hunt = h, de = nome, t = now } return
+  end -- ja matou demais: por 1 h nao vou atras dele
   if chamado and not chamado.fim and now - chamado.t < FRESCO and not mesmaNave(chamado.de, nome) then return end -- ja estou indo ajudar outro PC: um de cada vez
-  chamado = { de = nome, pk = pk, pos = a, alvo = b, hp = tonumber(hp), hunt = h, t = now }
+  chamado = { de = nome, pk = pk, pos = a, alvo = b, hp = tonumber(hp), hunt = h, t = now, manda = manda or nil, abri = manda and marca == "!" or nil }
 end
 function Pala.socorroOuvir(tipo, nome, s)
   if not cfg.socorroNick or Pala.meuChar(nome) then return end
   if tipo == "V" then if Pala.ehAmigo(nome) then receberFicha(nome, s) end return end -- so de quem EU cadastrei
   if not Pala.ehAmigo(nome) and not Pala.socorroTem(nome) then return end
+  if s:sub(1, 1) == "!" then return receberResposta(nome, s) end
   receberChamado(nome, s)
   gravarArq(ARQ_X, { de = nome, m = s, hora = os.time(), id = os.time() .. "_" .. math.random(1, 99999) }) -- a mensagem chega em um char so: conta para os outros daqui
 end
@@ -187,17 +215,31 @@ end)
 
 -- ---------------------------------------------------------------- chamar: qualquer PvP ativo na minha nave
 local semRota = -1e9
+local function huntDaBriga(onde) -- a hunt da nave, se a briga e nela; se fui pego no caminho ou cacando alguem, a hunt de onde a briga esta
+  local n = Pala.naveHunt(minhaNave()[1])
+  local t = n and cfg.rotas[n]
+  local u = type(t) == "table" and t[#t]
+  if u and math.max(math.abs((u.nx or u.x) - onde.x), math.abs((u.ny or u.y) - onde.y)) <= 200 then return n end
+  return Pala.huntAqui(onde) or n or "-"
+end
 local indo, acabouEm = nil, -1e9 -- indo = { de, pk, hunt, t, ult = ultima vez que ele apareceu }
 local naMao, ultimoPk = -1e9, nil
 local chamei, avisados = {}, false
 local function pvpDaNave()
   local pk, onde, hp = Pala.pvpAtivo(), pos(), hppercent()
+  local ab = Pala.abriPk()
   for _, x in ipairs(minhaNave()) do
     local s = x ~= EU and Pala.naveVivo(x) or {}
     local n = s.pvp
+    if s.ab and Pala.meuChar(s.nome) then ab = ab or s.ab end
     if n and not s.pz and (s.hp or 0) > 0 and Pala.meuChar(s.nome) then if not pk then pk, onde = n, s.pos end hp = math.min(hp, s.hp) end
   end
-  return pk, onde, hp
+  local marca = pk and ab == pk and "!" or nil
+  if not pk or not marca then
+    local n = not Pala.naveMC() and Pala.cacaNoLocal() or nil
+    if n and (not pk or pk == n) then pk, onde, marca = n, pk and onde or pos(), cfg.cacaSemCaveira and "!" or "?" end
+  end
+  return pk, onde, hp, marca
 end
 -- morreu na nossa mao: avisa todo mundo, para ninguem ficar de guarda por um morto
 local contei = {}
@@ -223,7 +265,7 @@ macro(500, function()
     if x == EU and not Pala.caladoPeloServidor() or s and (s.hp or 0) > 0 and not s.mudo then fala[#fala + 1] = x if x == EU then minha = #fala end end
   end
   if not minha then return end
-  local pk, onde, hp = pvpDaNave()
+  local pk, onde, hp, marca = pvpDaNave()
   local L = Pala.naveMC() and Pala.naveLider()
   local dono = indo and indo.pk or L and type(L.soc) == "string" and type(L.caca) == "table" and L.caca.n or now - acabouEm < 25000 and ultimoPk or nil
   if pk and pk == dono then return end -- fui eu que cheguei para ajudar: quem chama e a nave atacada. Outro player em cima de mim e briga nova, e eu chamo
@@ -239,7 +281,7 @@ macro(500, function()
   local v = Pala.pkVisto and Pala.pkVisto() or nil
   local q = c and c:getPosition() or v and v.nome == pk and v.idade < 8000 and v or onde
   avisados = now
-  local h = Pala.naveHunt(minhaNave()[1]) or Pala.huntAqui(onde) or "-"
+  local h = huntDaBriga(onde)
   local paraQuem = {}
   for _, l in ipairs(Pala.socorroLideres()) do if not Pala.redePlanoTem(l) then paraQuem[#paraQuem + 1] = l end end
   table.sort(paraQuem)
@@ -248,9 +290,9 @@ macro(500, function()
   for i, l in ipairs(paraQuem) do
     local a = { lider = l }
     if (i - 1) % #fala + 1 == minha and now - (chamei[l] or -1e9) > math.max(9000, meus * 4500) then
-      if not chamei[a.lider] then anota("chamei " .. a.lider .. ": " .. pk .. " em " .. tostring(h)) end
+      if not chamei[a.lider] then anota("chamei " .. a.lider .. ": " .. pk .. " em " .. tostring(h) .. (marca and " (voce abriu)" or "")) end
       chamei[a.lider] = now
-      Pala.partyMandar("X", pk .. ";" .. q3(onde) .. ";" .. math.floor(q.x) .. "," .. math.floor(q.y) .. "," .. q.z .. ";" .. math.floor(hp) .. ";" .. h, { para = a.lider, urgente = true })
+      Pala.partyMandar("X", pk .. ";" .. q3(onde) .. ";" .. math.floor(q.x) .. "," .. math.floor(q.y) .. "," .. q.z .. ";" .. math.floor(hp) .. ";" .. h .. (marca and ";" .. marca or ""), { para = a.lider, urgente = true })
     end
   end
 end)
@@ -287,9 +329,10 @@ macro(300, function()
     if hppercent() <= 0 then return acabou("morri") end
     if type(c) ~= "table" or not c.reforco then if now - (Pala.parouCaveEm or -1e9) < 3000 then naMao = now end return acabou("a caca acabou") end -- so quando VOCE parou: mexer o mouse na hora em que o PK morria calava o socorro por 2 min
     if chamado and chamado.morto and chamado.pk == indo.pk and not Pala.pvpAtivo() then return voltarPraCasa(indo.pk .. " morreu", indo.pk .. " morreu, voltando para a nossa hunt") end
-    if eleEsta(indo.hunt) then return voltarPraCasa(evito.pk .. " esta la e passou do limite de mortes", evito.pk .. " esta la: voltando para a nossa hunt") end
+    if not c.manda and eleEsta(indo.hunt) then return voltarPraCasa(evito.pk .. " esta la e passou do limite de mortes", evito.pk .. " esta la: voltando para a nossa hunt") end
     if Pala.ignorado(indo.pk) then return voltarPraCasa("ignorado", "voltando para a nossa hunt") end
-    if fresco and chamado.pk ~= indo.pk and not Pala.revidando() then indo.pk, c.nome = chamado.pk, chamado.pk end
+    if fresco and chamado.pk ~= indo.pk and not Pala.revidando() then indo.pk, c.nome, c.abri = chamado.pk, chamado.pk, nil end
+    if fresco and chamado.pk == indo.pk and chamado.manda then c.manda, c.abri = true, c.abri or chamado.abri end
     if Pala.cacaRastreando() then
       indo.chegou = indo.chegou or now
       if chamado and chamado.pos.z == posz() and perto(pos(), chamado.pos) <= 10 then indo.la = true end
@@ -301,7 +344,8 @@ macro(300, function()
       if fresco and chamado.hunt and cfg.rotas[chamado.hunt] and chamado.hunt ~= indo.hunt and not Pala.revidando() and perto(pos(), chamado.pos) > 90 then -- a nave atacada mudou de hunt
         local volta, tinha = c.volta, c.tinha
         indo.hunt = chamado.hunt
-        if Pala.cacarReforco(indo.pk, indo.hunt) then cfg.caca.volta, cfg.caca.tinha, cfg.caca.soc, cfg.caca.ate = volta, tinha, true, os.time() + 86400 end
+        local manda, abriu = c.manda, c.abri
+        if Pala.cacarReforco(indo.pk, indo.hunt, manda) then cfg.caca.abri = abriu cfg.caca.volta, cfg.caca.tinha, cfg.caca.soc, cfg.caca.ate = volta, tinha, true, os.time() + 86400 end
       elseif Pala.cacaGuardando() then Pala.cacaGuarda(false) end
       return
     end
@@ -320,20 +364,31 @@ macro(300, function()
     cfg.cheias[evito.hunt] = os.time() + 3600 -- a nossa proxima hunt nao pode ser onde ele esta
     anota("limite de mortes: nao vou ajudar " .. evito.de .. " contra " .. evito.pk .. ", e evito " .. evito.hunt)
   end
-  if Pala.limiteTregua() or chamado and eleEsta(chamado.hunt) then return end
+  local manda = fresco and chamado.manda or nil
+  if fresco and now - chamado.t < 3000 and now - acabouEm > 3000 then
+    if now - naMao < 120000 then responder(chamado.de, chamado.pk, "teclas", (120000 - now + naMao) / 60000)
+    elseif now - (Pala.parouTudoEm or -1e9) < 300000 then responder(chamado.de, chamado.pk, "parado", (300000 - now + Pala.parouTudoEm) / 60000)
+    elseif Pala.limiteTregua() and not manda then responder(chamado.de, chamado.pk, "tregua", (900 - os.time() + (tonumber(cfg.limite.tre) or 0)) / 60)
+    elseif Pala.ignorado(chamado.pk) then responder(chamado.de, chamado.pk, "ignorado")
+    elseif Pala.revidando() then responder(chamado.de, chamado.pk, "brigando") end
+  end
+  if not manda and (Pala.limiteTregua() or chamado and eleEsta(chamado.hunt)) then return end
   if not fresco or now - chamado.t > 20000 or now - acabouEm < 3000 or now - semRota < 10000 or now - naMao < 120000 or now - (Pala.parouTudoEm or -1e9) < 300000 then return end
   local tinhaCaca = type(cfg.caca) == "table" and cfg.caca or nil
   if hppercent() < 35 or tinhaCaca and tinhaCaca.reforco or Pala.revidando() or Pala.comprandoStamina() or Pala.ignorado(chamado.pk) then return end
   if not chamado.hunt or not cfg.rotas[chamado.hunt] then
     if perto(pos(), chamado.pos) > 90 then
       semRota = now -- tenta de novo em 10 s
+      responder(chamado.de, chamado.pk, "rota")
       return anota("nao sei o caminho ate " .. chamado.de .. ", em " .. q3(chamado.pos))
     end
     chamado.hunt = Pala.huntAqui() or storage._configs.cavebot_configs.selected
   end
   if Pala.bossando() and not Pala.bossLargar("ajudar " .. chamado.de) then return end -- termina o boss que esta fazendo e vai
   if Pala.medindo() then Pala.medirParar("indo ajudar") end
-  if not Pala.cacarReforco(chamado.pk, chamado.hunt) then return end
+  if not Pala.cacarReforco(chamado.pk, chamado.hunt, manda) then return end
+  cfg.caca.abri = chamado.abri
+  responder(chamado.de, chamado.pk, "vou")
   if tinhaCaca then cfg.caca.volta, cfg.caca.tinha = tinhaCaca.volta, tinhaCaca.tinha end -- larguei uma caca sua por isto: a hunt de casa continua a mesma
   cfg.caca.soc, cfg.caca.ate = true, os.time() + 86400
   indo = { de = chamado.de, pk = chamado.pk, hunt = chamado.hunt, t = now, ult = now }
