@@ -19,7 +19,7 @@ if cfg.eRingHunt == nil then cfg.eRingHunt = false end -- tambem contra bicho
 
 local voo = nil -- pedido no ar: { quer, t, n = tentativas }
 local posEm, tirouEm, lutaEm, avisoEm, esperaAte = -1e9, -1e9, -1e9, -1e9, 0
-local anotei = -1e9
+local anotei, segura, contouSegura = -1e9, nil, -1e9
 if not cfg.eRingV2 then cfg.eRingV2, cfg.eRingHunt = true, true end -- pedido: trocar em todos, e ver acontecer tambem em hunt e boss
 local media, estado, inicio, soltei = 1, "", -1e9, false
 
@@ -97,16 +97,24 @@ function Pala.eRingEmVezDeUtamo() -- a cura.lua pergunta antes de cada utamo
   return findItem(GUARDADO) ~= nil and now - inicio < 1500 and now >= esperaAte -- esta indo para o dedo
 end
 
--- maior queda de vida + mana em 400 ms, na memoria da regra (8 s na hunt, 20 s com player). Mana so conta de 300 para cima: menos que isso e magia minha
-local quedas, qi, somaQ, vidaAntes, manaAntes, maior, maiorEm = {}, 0, 0, nil, nil, 0, -1e9
+-- maior dano em 400 ms, na memoria da regra (8 s na hunt, 20 s com player). O dano vem da mensagem do servidor ("You lose 805 mana due to an attack
+-- by"): antes contava a queda da mana, e a mana das MINHAS magias parecia golpe. O anel do druid nao saia do dedo nem com a vida cheia
+local golpes, vidas, qi, vidaAntes, maior, maiorEm, porMsg = {}, {}, 0, nil, 0, -1e9, -1e9
+onTextMessage(function(_, t)
+  local n = t:match("^[Yy]ou lose (%d+) %a+ due to an attack")
+  if n then porMsg = now golpes[#golpes + 1] = { t = now, n = tonumber(n) } end
+end)
 local function medirGolpe(mem)
-  local h, m = hp(), mana()
-  local q = math.max(0, (vidaAntes or h) - h) + ((manaAntes or m) - m > 300 and manaAntes - m or 0)
-  vidaAntes, manaAntes = h, m
+  local h = hp()
   qi = qi % 8 + 1
-  somaQ = somaQ + q - (quedas[qi] or 0)
-  quedas[qi] = q
-  if somaQ > maior or now - maiorEm > mem then maior, maiorEm = somaQ, now end
+  vidas[qi] = math.max(0, (vidaAntes or h) - h)
+  vidaAntes = h
+  local a, b = 0, 0
+  for k = 1, 8 do a = a + (vidas[k] or 0) end
+  while golpes[1] and now - golpes[1].t > 400 do table.remove(golpes, 1) end
+  for _, g in ipairs(golpes) do b = b + g.n end
+  local q = math.max(a, b)
+  if q > maior or now - maiorEm > mem then maior, maiorEm = q, now end
 end
 local function decide(tem, L) -- quero o anel no dedo?
   local h, m = hppercent(), manapercent()
@@ -151,6 +159,13 @@ function Pala.ringTick()
     quer, estado = false, "SEM ENERGY RING na BP aberta"
     avisar("Energy ring: nenhum nas BPs abertas.")
   end
+  if tem and quer and brigando() and hppercent() >= L.c then -- vida cheia e o anel no dedo: anota por que, para dar para conferir depois
+    segura = segura or now
+    if now - segura > 15000 and now - contouSegura > 60000 then
+      contouSegura = now
+      Pala.arquivo("ring.txt", "SEGURANDO com hp " .. hppercent() .. " mp " .. manapercent() .. ": maior golpe " .. maior .. ", vida " .. hp() .. (L == Pala.ERING[cfg.voc].pvp and ", regra de PvP" or ", regra de hunt"))
+    end
+  else segura = nil end
   if quer == tem then
     voo = nil
     -- o anel quebrou no meio: o de antes volta para o dedo
@@ -172,11 +187,13 @@ function Pala.ringTick()
   if not foi then
     voo, esperaAte = nil, now + 1000
     estado = "BP cheia: anel fica no dedo"
+    if now - contouSegura > 60000 then contouSegura = now Pala.arquivo("ring.txt", quer and "nao achei o energy ring para por" or "sem lugar na BP para tirar o anel") end
     avisar("Energy ring: sem lugar vazio na BP para guardar o anel.")
     return
   end
   voo = { quer = quer, t = now, n = n }
   if n >= 4 then Pala.semPocao = now + espera() + 100 end -- 3 pedidos perdidos: a potion pode estar tomando a vez. Segura uma (com vida critica a cura.lua nao espera)
+  if n == 12 then Pala.arquivo("ring.txt", "12 pedidos para " .. (quer and "por" or "tirar") .. " e nada mudou. No dedo " .. noDedo() .. ", outro " .. tostring(cfg.eRingAntes) .. (cfg.eRingAntes and findItem(cfg.eRingAntes) and " na BP" or " nao esta nas BPs")) end
   if n >= 12 then voo, esperaAte, media = nil, now + 3000, math.min(6, media * 0.7 + 3.6) avisar("Energy ring: o servidor nao aceita a troca.") end
 end
 
