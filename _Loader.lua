@@ -90,9 +90,9 @@ local files = {
 -- CAIXA-PRETA: se o client fechar sozinho, chars/<Char>/abrindo.txt mostra em que parte ele estava. Aberto ha 30 s = "ok".
 -- MODO SEGURO: fechou no meio de uma parte visual, ou 3 vezes logo depois de abrir: abre sem o visual (cura, ataque, hunt e PvP continuam).
 -- Vale ate a proxima versao do ODIN, ou ate apagar o abrindo.txt
-local VERSAO = "28-12-h"
+local VERSAO = "28-12-i"
 OdinVersao = VERSAO
-OdinN = 30 -- sobe 1 a cada versao publicada: atualizar.lua compara por aqui
+OdinN = 31 -- sobe 1 a cada versao publicada: atualizar.lua compara por aqui
 local MARCA = OdinPasta .. "/abrindo.txt"
 local VISUAL = { ["odin/client"] = true, ["odin/cenas"] = true, ["odin/placar"] = true, ["odin/seta"] = true, ["odin/tabela"] = true, ["vBot/visual_alive"] = true }
 local fase, vezes, pulos = "ok", 0, {}

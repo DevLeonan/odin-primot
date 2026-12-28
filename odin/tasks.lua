@@ -4,8 +4,9 @@
 Pala.usarAba("Cave")
 if cfg.modoTask == nil then cfg.modoTask = false end
 if cfg.taskJeito ~= "rapida" and cfg.taskJeito ~= "meio" and cfg.taskJeito ~= "gold" then cfg.taskJeito = "meio" end
--- 28/12: cada task pronta paga 200 boss points, seja qual for. Para juntar boss point o que vale e fechar o maior numero delas por hora. So nos PCs do dono; depois disto a escolha e sua
-if not cfg.taskTokenV1 then cfg.taskTokenV1 = true if cfg.taskJeito == "meio" and (cfg.padraoVer == nil or tostring(cfg.padraoVer):find("%-n$")) then cfg.taskJeito = "rapida" end end
+-- a 28-12-h passou o jeito para "rapida" pensando em boss point; o dono quer boss COIN, que vem da missao diaria e dos bosses, nao das tasks. Volta ao que era
+if cfg.taskTokenV1 and not cfg.taskTokenV2 and cfg.taskJeito == "rapida" then cfg.taskJeito = "meio" end
+cfg.taskTokenV1, cfg.taskTokenV2 = nil, true
 if type(cfg.taskPular) ~= "table" then cfg.taskPular = {} end
 if type(cfg.taskRitmo) ~= "table" then cfg.taskRitmo = {} end -- "hunt|task" -> kills por hora que contaram de verdade
 if type(cfg.taskRuim) ~= "table" then cfg.taskRuim = {} end
