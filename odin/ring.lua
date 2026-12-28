@@ -19,6 +19,7 @@ if cfg.eRingHunt == nil then cfg.eRingHunt = false end -- tambem contra bicho
 
 local voo = nil -- pedido no ar: { quer, t, n = tentativas }
 local posEm, tirouEm, lutaEm, avisoEm, esperaAte = -1e9, -1e9, -1e9, -1e9, 0
+local volta = 0
 local anotei, segura, contouSegura = -1e9, nil, -1e9
 if not cfg.eRingV2 then cfg.eRingV2, cfg.eRingHunt = true, true end -- pedido: trocar em todos, e ver acontecer tambem em hunt e boss
 local media, estado, inicio, soltei = 1, "", -1e9, false
@@ -50,22 +51,28 @@ local function ehAnel(it)
   return ok and s == SlotFinger
 end
 local outroEm, outroId = -1e9, nil
+-- o servidor recusou vestir o outro (level, vocacao...): por 10 min guardo o energy na BP em vez de insistir na troca. 27/12: o druid ficou preso com o energy
+-- no dedo por causa disto, e cada pedido recusado ainda atrasava a potion
+local recusado, resposta, usei = {}, nil, nil
+local function achar(id) id = tonumber(id) or 0 return (recusado[id] or 0) < now and findItem(id) or nil end
+onTextMessage(function(_, t) if voo and now - voo.t < 700 and not t:find("^[Yy]ou lose") and not t:find("^[Yy]ou gain") and not t:find("[Ll]oot") and not t:find("[Uu]sing") and not t:find("^%+") then resposta = t:sub(1, 90) end end)
 local function outroAnel()
-  local i = cfg.eRingAntes and findItem(cfg.eRingAntes)
+  local i = cfg.eRingAntes and achar(cfg.eRingAntes)
   if i then return i end
-  if (tonumber(cfg.ringNormal) or 0) > 100 and cfg.ringNormal ~= GUARDADO then i = findItem(cfg.ringNormal) if i then return i end end
-  for id in pairs(cfg.eRingOutros) do i = findItem(tonumber(id) or 0) if i then return i end end
+  if (tonumber(cfg.ringNormal) or 0) > 100 and cfg.ringNormal ~= GUARDADO then i = achar(cfg.ringNormal) if i then return i end end
+  for id in pairs(cfg.eRingOutros) do i = achar(id) if i then return i end end
   if now - outroEm > 3000 then
     outroEm, outroId = now, nil
     for _, c in pairs(getContainers()) do
       local bp = c:getContainerItem()
-      if bp and bp:isPickupable() then for _, x in ipairs(c:getItems()) do local id = x:getId() if id ~= GUARDADO and id ~= NO_DEDO and not outroId and ehAnel(x) then outroId = id end end end
+      if bp and bp:isPickupable() then for _, x in ipairs(c:getItems()) do local id = x:getId() if id ~= GUARDADO and id ~= NO_DEDO and not outroId and (recusado[id] or 0) < now and ehAnel(x) then outroId = id end end end
     end
   end
-  return outroId and findItem(outroId) or nil
+  return outroId and achar(outroId) or nil
 end
 local function tirar() -- com o outro anel: um movimento so troca os dois. Sem ele: guarda na BP
   local velho = outroAnel()
+  usei = velho and velho:getId() or nil
   if velho then moveToSlot(velho, SlotFinger, 1) return true end
   local i, p = getInventoryItem(SlotFinger), lugarVazio()
   if not i or not p then return false end
@@ -170,14 +177,24 @@ function Pala.ringTick()
     voo = nil
     -- o anel quebrou no meio: o de antes volta para o dedo
     if not tem and cfg.eRingAntes then
-      if noDedo() ~= 0 then cfg.eRingAntes = nil
-      elseif findItem(cfg.eRingAntes) then moveToSlot(findItem(cfg.eRingAntes), SlotFinger, 1) esperaAte = now + 700
+      if noDedo() ~= 0 then cfg.eRingAntes, volta = nil, 0
+      elseif findItem(cfg.eRingAntes) then
+        volta = volta + 1
+        if volta > 4 then volta, recusado[tonumber(cfg.eRingAntes) or 0] = 0, now + 600000 end
+        local i = achar(cfg.eRingAntes)
+        if i then moveToSlot(i, SlotFinger, 1) end
+        esperaAte = now + 700
       elseif not brigando() then cfg.eRingAntes = nil end
     end
     return
   end
   if voo and voo.quer ~= quer then voo = nil end
   local n = voo and voo.n + 1 or 1
+  if not quer and n == 5 and usei then
+    recusado[usei] = now + 600000
+    Pala.arquivo("ring.txt", "o servidor nao deixa vestir o outro anel (" .. usei .. "): " .. tostring(resposta or "sem resposta") .. ". Guardo o energy na BP")
+    n = 1
+  end
   if quer and not tem and n == 1 and noDedo() ~= 0 then
     cfg.eRingAntes = getInactiveItemId(noDedo())
     cfg.eRingOutros[tostring(cfg.eRingAntes)] = true -- fica sabido: depois de morrer ou relogar ainda sei qual e o outro
