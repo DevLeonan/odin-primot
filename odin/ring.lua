@@ -37,9 +37,26 @@ local function lugarVazio() -- BP minha, aberta e com espaco. O lugar logo depoi
     if bp and bp:isPickupable() and c:getItemsCount() < c:getCapacity() then return c:getSlotPosition(c:getItemsCount()) end
   end
 end
+-- BP CHEIA: a troca direta e recusada ("You cannot put more objects in this container"), mesmo saindo um anel dela. Ai vai em dois passos: guarda o do dedo
+-- em outra BP com lugar e, no pedido seguinte, veste o outro. Foi o que prendeu o energy no dedo do druid em 27/12
+local function semEspaco(it)
+  local ok, cheia = pcall(function()
+    local p = it:getPosition()
+    local c = p.x == 65535 and p.y >= 64 and getContainers()[p.y - 64]
+    return c and c:getItemsCount() >= c:getCapacity()
+  end)
+  return ok and cheia == true
+end
+local function guardarODoDedo()
+  local i, p = getInventoryItem(SlotFinger), lugarVazio()
+  if not i or not p then return false end
+  g_game.move(i, p, 1)
+  return true
+end
 local function por()
   local i = findItem(GUARDADO)
   if not i then return false end
+  if noDedo() ~= 0 and semEspaco(i) then return guardarODoDedo() end
   moveToSlot(i, SlotFinger, 1)
   return true
 end
@@ -72,12 +89,10 @@ local function outroAnel()
 end
 local function tirar() -- com o outro anel: um movimento so troca os dois. Sem ele: guarda na BP
   local velho = outroAnel()
+  if velho and semEspaco(velho) and lugarVazio() then cfg.eRingAntes, volta = velho:getId(), 0 return guardarODoDedo() end -- o outro sobe logo em seguida
   usei = velho and velho:getId() or nil
   if velho then moveToSlot(velho, SlotFinger, 1) return true end
-  local i, p = getInventoryItem(SlotFinger), lugarVazio()
-  if not i or not p then return false end
-  g_game.move(i, p, 1)
-  return true
+  return guardarODoDedo()
 end
 
 local pvpEm = nil
