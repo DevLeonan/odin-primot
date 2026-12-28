@@ -244,7 +244,7 @@ end)
 macro(200, function()
   if testePot then return end
   if not cfg.potion or hppercent() <= 0 then return end
-  if now < (Pala.vezDoAliado or 0) and hppercent() > cfg.hpCritico + 15 and manapercent() > 30 then return end -- alguem da nave esta morrendo e eu nao
+  if now < (Pala.vezDoAliado or 0) and hppercent() > cfg.hpCritico + 15 and (manapercent() > 30 or cfg.voc == "EK") then return end -- alguem da nave esta morrendo e eu nao
   local lowHp, lowMp = hppercent() <= Pala.v("potHp"), manapercent() <= cfg.potMp
   -- mago vive da mana: a pocao de vida so ganha quando a mana esta boa ou a vida esta critica
   if lowHp and lowMp and Pala.voc().mago and hppercent() > cfg.hpCritico then lowHp = false end
@@ -271,6 +271,7 @@ local DA_HP = { 48226, 33196, 7643, 48224, 33195, 7642, 239 } -- da melhor para 
 local DA_MP = { 48225, 33194, 48224, 33195, 238, 7642, 237 }
 local function tenho(lista, nivel) for _, id in ipairs(lista) do if itemAmount(id) > 0 and Pala.podePot(id, nivel) then return id end end end -- vale o level de quem BEBE
 if type(cfg.potarDist) ~= "number" then cfg.potarDist = 7 end
+function Pala.temManaPraDar() for _, id in ipairs(DA_MP) do if itemAmount(id) > 0 then return true end end return false end
 local dei, longeFalhou = nil, 0
 -- o servidor disse o level que a potion pede: guarda e nao tenta de novo abaixo dele
 onTalk(function(_, _, _, t)
@@ -295,6 +296,8 @@ function Pala.potarAlvo() -- quem mais precisa: nome, creature, id
   local id1, id2 = tenho(DA_HP, 9999), tenho(DA_MP, 9999)
   if not id1 and not id2 then return end
   local eu, melhor = pos(), nil
+  local salvo, sou = Pala.salvandoQuem()
+  if sou then salvo = nil end
   for _, c in ipairs(getSpectators(false)) do
     local h = c:getHealthPercent()
     if c:isPlayer() and not c:isLocalPlayer() and h > 0 then
@@ -311,9 +314,12 @@ function Pala.potarAlvo() -- quem mais precisa: nome, creature, id
           local id, falta
           local id1, id2 = id1, id2
           if s and tonumber(s.lvl) then id1, id2 = tenho(DA_HP, s.lvl), tenho(DA_MP, s.lvl) end
-          if h <= cfg.potarHp and id1 then id, falta = id1, 100 - h end
+          local este = salvo == nome -- a nave inteira esta em cima deste: enche ate o fim, a mana primeiro
+          if este then limiteMp = math.max(limiteMp, 92) end
+          if h <= (este and math.max(cfg.potarHp, 88) or cfg.potarHp) and id1 then id, falta = id1, 100 - h end
           if m <= limiteMp and id2 then local f = (100 - m) * (mago and 1.1 or 0.5) if not falta or f > falta then id, falta = id2, f end end -- a mana do mago tambem e a vida dele (utamo)
-          if id and (not melhor or falta > melhor.falta) then melhor = { nome = nome, c = c, id = id, falta = falta, hp = h, mp = m, d = math.max(dx, dy) } end
+          if id and este then falta = falta + 1000 end
+          if id and (not melhor or falta > melhor.falta) then melhor = { nome = nome, c = c, id = id, falta = falta, hp = h, mp = m, d = math.max(dx, dy), este = este } end
         end
       end
     end
@@ -327,7 +333,7 @@ macro(100, function()
   if Pala.reforcoSai(player:getName()) then return end
   local a = Pala.potarAlvo()
   if not a then return end
-  local urgente = a.hp <= 40 and hppercent() > cfg.hpCritico + 15 and manapercent() > 30 -- ele esta morrendo e eu nao: ele vem antes da minha mana
+  local urgente = (a.hp <= 40 or a.este) and hppercent() > cfg.hpCritico + 15 and (manapercent() > 30 or cfg.voc == "EK") -- ele esta morrendo e eu nao: ele vem antes da minha mana
   if urgente then Pala.vezDoAliado = now + 600 end
   if now - (Pala.pocaoEm or -1e9) < 1050 then return end
   if not urgente then

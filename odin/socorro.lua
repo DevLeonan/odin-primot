@@ -10,6 +10,7 @@ local EU = player:getName()
 local BASE = "/bot/" .. modules.game_bot.contentsPanel.config:getCurrentOption().text .. "/nave/"
 local ARQ_L, ARQ_X = BASE .. "socorro_ligados.json", BASE .. "socorro_chamado.json"
 if cfg.socorroNick == nil then cfg.socorroNick = true end
+if cfg.ajudarSempre == nil then cfg.ajudarSempre = true end
 if type(cfg.socorroGuarda) ~= "number" then cfg.socorroGuarda = 5 end
 -- VOCE ABRIU PK (bateu primeiro, na mao, ou CACAR PLAYER ja perto dele): chama todos. Com "Abrir PK junto" ligado neste PC, os chars daqui vao mesmo com o
 -- limite de mortes e batem no alvo ainda que ele esteja sem caveira. Desligado: vao, mas so batem em quem tem caveira.
@@ -68,6 +69,7 @@ end
 
 -- ---------------------------------------------------------------- apresentacao
 local disse, tent = {}, {}
+local fora, chameiEm = {}, {} -- lider que esta fora do jogo -> quando soube; lider -> ultimo chamado
 local function ficha()
   local por = { [EU] = { voc = cfg.voc, lvl = lvl(), mw = itemAmount(3180), pa = itemAmount(3165) } }
   for _, s in ipairs(Pala.meusChars()) do
@@ -84,6 +86,11 @@ local function ficha()
 end
 onTextMessage(function(_, t) -- fora do jogo: nao fica chamando
   if not t:lower():find("not online") then return end
+  -- a mensagem nao diz quem: so marca "fora" com um unico chamado no ar, sem apresentacao junto, e nunca quem deu noticia ha pouco
+  local um, n, outra = nil, 0, false
+  for k, em in pairs(chameiEm) do if now - em < 6000 then um, n = k, n + 1 end end
+  for _, em in pairs(disse) do if now - em < 8000 and now >= em then outra = true end end
+  if n == 1 and not outra and not Pala.socorroFresco(um) then fora[um] = now end
   for k, em in pairs(disse) do if now - em < 4000 then disse[k], tent[k] = now + 200000, 0 end end
 end)
 local listaAntes
@@ -107,6 +114,20 @@ macro(3000, function()
     end
   end
 end)
+-- na hora da briga vale quem ja foi ligado hoje, mesmo sem noticia ha mais de 20 min: as 22:44 um PC tinha acabado de entrar, ninguem contava com ele, e o
+-- chamado nao saiu. Se ele estiver fora do jogo o servidor responde na hora, e ai espero 1 min para tentar de novo
+function Pala.socorroFresco(lider) for quem, a in pairs(ligados()) do if a.lider == lider and valido(quem, a) then return true end end return false end
+function Pala.socorroChamaveis()
+  local l, ja, u = {}, {}, {}
+  if cfg.socorroNick then for quem, a in pairs(ligados()) do if valido(quem, a, 57600) then l[#l + 1] = { quem = quem, lider = a.lider, hora = tonumber(a.hora) or 0, l = a.l } end end end
+  table.sort(l, function(a, b) if a.hora ~= b.hora then return a.hora > b.hora end return a.quem < b.quem end) -- o mais novo de cada PC
+  for _, x in ipairs(l) do
+    local meuPc = false -- mudou de lider: a ficha velha ainda fala dos mesmos chars
+    for _, y in ipairs(x.l) do meuPc = meuPc or ja[y.n] == true end
+    if not meuPc and now - (fora[x.lider] or -1e9) > 60000 then u[#u + 1] = x.lider for _, y in ipairs(x.l) do ja[y.n] = true end end
+  end
+  return u
+end
 function Pala.socorroLideres() -- um nome por PC ligado
   local l, ja = {}, {}
   if cfg.socorroNick then for quem, a in pairs(ligados()) do if valido(quem, a) and not ja[a.lider] then ja[a.lider] = true l[#l + 1] = a.lider end end end
@@ -187,7 +208,8 @@ local function receberChamado(nome, s)
   if not a or not b or #pk > 40 or Pala.meuChar(pk) or Pala.protegido(pk) then return end
   local marca = h:match(";([!?])$") -- ! = voce abriu PK   ? = cacando ele, mas so bate com caveira
   if marca then h = h:sub(1, -3) end
-  local manda = marca ~= nil and cfg.abrirJunto == true
+  local abriram = marca ~= nil and cfg.abrirJunto == true
+  local manda = abriram or cfg.ajudarSempre == true -- pedido do dono: qualquer PvP, todos vao correndo, mesmo com limite de mortes
   if not cfg.rotas[h] then h = Pala.huntAqui(a) end
   if not manda and Pala.limiteBloqueado(pk) then
     local r = type(cfg.limite) == "table" and type(cfg.limite.ig) == "table" and cfg.limite.ig[pk:lower()] or nil
@@ -195,7 +217,7 @@ local function receberChamado(nome, s)
     evito = { pk = pk, hunt = h, de = nome, t = now } return
   end -- ja matou demais: por 1 h nao vou atras dele
   if chamado and not chamado.fim and now - chamado.t < FRESCO and not mesmaNave(chamado.de, nome) then return end -- ja estou indo ajudar outro PC: um de cada vez
-  chamado = { de = nome, pk = pk, pos = a, alvo = b, hp = tonumber(hp), hunt = h, t = now, manda = manda or nil, abri = manda and marca == "!" or nil }
+  chamado = { de = nome, pk = pk, pos = a, alvo = b, hp = tonumber(hp), hunt = h, t = now, manda = manda or nil, abri = abriram and marca == "!" or nil }
 end
 function Pala.socorroOuvir(tipo, nome, s)
   if not cfg.socorroNick or Pala.meuChar(nome) then return end
@@ -248,7 +270,7 @@ local function morreu(n)
   if chamado and chamado.pk == n then chamado.fim, chamado.morto = true, true end
   if not avisados and not indo then return end
   contei[n] = now
-  for quem, a in pairs(ligados()) do if valido(quem, a) and (chamei[a.lider] or indo) then Pala.partyMandar("X", "+" .. n, { para = a.lider, urgente = true, sempre = true, ttl = 8000 }) end end
+  for quem, a in pairs(ligados()) do if (valido(quem, a) and indo or valido(quem, a, 57600) and chamei[a.lider]) then Pala.partyMandar("X", "+" .. n, { para = a.lider, urgente = true, sempre = true, ttl = 8000 }) end end
   chamei, avisados = {}, false
 end
 do
@@ -283,7 +305,7 @@ macro(500, function()
   avisados = now
   local h = huntDaBriga(onde)
   local paraQuem = {}
-  for _, l in ipairs(Pala.socorroLideres()) do if not Pala.redePlanoTem(l) then paraQuem[#paraQuem + 1] = l end end
+  for _, l in ipairs(Pala.socorroChamaveis()) do if not Pala.redePlanoTem(l) then paraQuem[#paraQuem + 1] = l end end
   table.sort(paraQuem)
   local meus = 0
   for i = 1, #paraQuem do if (i - 1) % #fala + 1 == minha then meus = meus + 1 end end
@@ -292,6 +314,7 @@ macro(500, function()
     if (i - 1) % #fala + 1 == minha and now - (chamei[l] or -1e9) > math.max(9000, meus * 4500) then
       if not chamei[a.lider] then anota("chamei " .. a.lider .. ": " .. pk .. " em " .. tostring(h) .. (marca and " (voce abriu)" or "")) end
       chamei[a.lider] = now
+      chameiEm[a.lider] = now
       Pala.partyMandar("X", pk .. ";" .. q3(onde) .. ";" .. math.floor(q.x) .. "," .. math.floor(q.y) .. "," .. q.z .. ";" .. math.floor(hp) .. ";" .. h .. (marca and ";" .. marca or ""), { para = a.lider, urgente = true })
     end
   end

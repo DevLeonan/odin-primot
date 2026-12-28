@@ -299,6 +299,9 @@ function Pala.cacaChegou() return false end
 function Pala.cacaGuardando() return false end -- socorro: esperando o PK voltar, na entrada da hunt atacada
 function Pala.socorroViu() end
 function Pala.podeSemCaveira() return false end
+function Pala.salvandoQuem() end -- companheiro sem mana ou morrendo no PvP (salvar.lua)
+function Pala.salvarAnda() return false end
+function Pala.temManaPraDar() return true end
 function Pala.abriPk() end -- o player em quem EU bati primeiro, na mao
 function Pala.cacaNoLocal() end
 function Pala.esperandoGold() return false end

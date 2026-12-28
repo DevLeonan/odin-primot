@@ -1,18 +1,17 @@
--- ENERGY RING: um clique. Poe e tira o anel sozinho na porcentagem que mais segurou na simulacao (agente_ring/sim.c), para cada vocacao.
--- Com o anel o dano sai da MANA. So vale a pena enquanto a mana sobra: no Paladin sobra muita, no Knight quase nada, e o mago ja tem o utamo.
+-- ENERGY RING: um clique. TROCA sozinho: poe na hora do perigo, tira quando a vida volta (com dois aneis, troca um pelo outro).
+-- Numeros de agente_ring/r5_* (27/12): maior tempo vivo na simulacao e, no empate, menos tempo no dedo. Com o anel o dano sai da MANA.
 -- a: poe com HP <= a%, se a mana estiver em b% ou mais. c: tira com HP >= c%. d: tira com mana <= d%, para sobrar mana para a cura
--- mago: o anel entra NO LUGAR do utamo (a cura.lua nao gasta mana nem vez com utamo na briga) e troca olhando vida, mana E o tamanho dos golpes.
--- Ele tem 2560 de vida e um golpe forte tira 2800: trocar so pela vida (80/95) mata, na simulacao durou metade. Entao:
--- tira so com HP >= c%, mana <= d% (hora de recuperar mana) e a vida aguentando k vezes o maior golpe dos ultimos 8 s
--- poe de volta com HP <= a%, ou mana >= b%, ou se veio golpe grande. Sem anel na BP, ou se o servidor recusar a troca, o utamo volta a valer
+-- k (magos): tem 2560 de vida e um golpe de player tira ate 2800, trocar so pela vida mata (44% menos tempo vivo). Entao poe tambem quando a vida nao
+--   aguenta k vezes o maior golpe dos ultimos "mem" ms, e so tira quando aguenta. Contra bicho o golpe e pequeno e o anel quase nao sai da BP;
+--   contra player forte ele fica, porque precisa. A mana nunca tira o anel do mago: sem ele a vida acaba antes
+-- ini: comeco de briga com player, ainda nao sei o tamanho do golpe: ja entra com o anel
+local MAGO = { pvp = { mago = true, a = 80, b = 0, c = 90, d = -1, k = 2, mem = 20000, ini = 2000 }, hunt = { mago = true, a = 60, b = 0, c = 90, d = -1, k = 1.2, mem = 8000, ini = 0 } }
 Pala.ERING = {
-  EK = { a = 70, b = 30, c = 85, d = 15 },
-  RP = { a = 80, b = 10, c = 90, d = 3 },
-  ED = { mago = true, a = 85, b = 50, c = 97, d = 30, k = 1.7 },
-  MS = { mago = true, a = 85, b = 50, c = 97, d = 30, k = 1.7 },
+  EK = { pvp = { a = 50, b = 30, c = 75, d = 15 } },
+  RP = { pvp = { a = 80, b = 10, c = 90, d = 5 } },
+  ED = MAGO, MS = MAGO,
 }
--- servidor que perde ou atrasa muito a troca (potion e anel na mesma fila): no Paladin compensa por uma vez so e ficar ate o fim da briga
-local FIRME = { a = 101, b = 5, c = 999, d = 0 }
+for _, v in pairs(Pala.ERING) do v.hunt = v.hunt or v.pvp v.mago = v.pvp.mago end
 local GUARDADO, NO_DEDO = 3051, 3088 -- o id muda quando veste
 if cfg.eRing == nil then cfg.eRing = false end
 if cfg.eRingHunt == nil then cfg.eRingHunt = false end -- tambem contra bicho
@@ -43,8 +42,30 @@ local function por()
   moveToSlot(i, SlotFinger, 1)
   return true
 end
-local function tirar() -- com o anel de antes: um movimento so troca os dois. Sem ele: guarda na BP
-  local velho = cfg.eRingAntes and findItem(cfg.eRingAntes)
+-- O OUTRO ANEL: quem tem dois fica trocando um pelo outro. Vale o que estava no dedo; senao o "Normal" da aba Util; senao um que ja vi no seu dedo;
+-- senao qualquer anel que o client reconheca nas BPs abertas
+if type(cfg.eRingOutros) ~= "table" then cfg.eRingOutros = {} end
+local function ehAnel(it)
+  local ok, s = pcall(function() return it:getClothSlot() end)
+  return ok and s == SlotFinger
+end
+local outroEm, outroId = -1e9, nil
+local function outroAnel()
+  local i = cfg.eRingAntes and findItem(cfg.eRingAntes)
+  if i then return i end
+  if (tonumber(cfg.ringNormal) or 0) > 100 and cfg.ringNormal ~= GUARDADO then i = findItem(cfg.ringNormal) if i then return i end end
+  for id in pairs(cfg.eRingOutros) do i = findItem(tonumber(id) or 0) if i then return i end end
+  if now - outroEm > 3000 then
+    outroEm, outroId = now, nil
+    for _, c in pairs(getContainers()) do
+      local bp = c:getContainerItem()
+      if bp and bp:isPickupable() then for _, x in ipairs(c:getItems()) do local id = x:getId() if id ~= GUARDADO and id ~= NO_DEDO and not outroId and ehAnel(x) then outroId = id end end end
+    end
+  end
+  return outroId and findItem(outroId) or nil
+end
+local function tirar() -- com o outro anel: um movimento so troca os dois. Sem ele: guarda na BP
+  local velho = outroAnel()
   if velho then moveToSlot(velho, SlotFinger, 1) return true end
   local i, p = getInventoryItem(SlotFinger), lugarVazio()
   if not i or not p then return false end
@@ -52,10 +73,17 @@ local function tirar() -- com o anel de antes: um movimento so troca os dois. Se
   return true
 end
 
+local pvpEm = nil
+local function regra() -- com player vale a de PvP, ate 10 s depois; boss tambem bate forte
+  local V = Pala.ERING[cfg.voc]
+  if not V then return end
+  return (Pala.emPvp or Pala.revidando() or pvpEm and now - pvpEm < 10000 or Pala.bossando()) and V.pvp or V.hunt
+end
 local function brigando()
-  local fica = Pala.ERING[cfg.voc] and Pala.ERING[cfg.voc].mago
+  local fica = Pala.ERING[cfg.voc] and Pala.ERING[cfg.voc].mago and (Pala.emPvp or Pala.revidando() or pvpEm and now - pvpEm < 10000)
   if isInPz() then return fica and now - lutaEm < 10000 or false end
   local folga = fica and 10000 or 3000 -- o alvo some e volta. No mago tirar o anel e ficar sem escudo: espera mais
+  if Pala.emPvp or Pala.revidando() then pvpEm = now end
   if Pala.emPvp or Pala.revidando() or cfg.eRingHunt and Pala.alvo() ~= nil then
     if now - lutaEm >= folga then inicio = now end
     lutaEm = now
@@ -63,48 +91,44 @@ local function brigando()
   return now - lutaEm < folga
 end
 function Pala.eRingEmVezDeUtamo() -- a cura.lua pergunta antes de cada utamo
-  local L = Pala.ERING[cfg.voc]
+  local L = regra()
   if not cfg.eRing or not L or not L.mago or not brigando() then return false end
   if Pala.eRingNoDedo() or soltei or voo and voo.quer and voo.n < 4 then return true end -- soltei: tirei de proposito para recuperar mana, ele volta em um instante
   return findItem(GUARDADO) ~= nil and now - inicio < 1500 and now >= esperaAte -- esta indo para o dedo
 end
 
--- maior queda de vida + mana em 400 ms, nos ultimos 8 s. Mana so conta de 300 para cima: menos que isso e magia minha
+-- maior queda de vida + mana em 400 ms, na memoria da regra (8 s na hunt, 20 s com player). Mana so conta de 300 para cima: menos que isso e magia minha
 local quedas, qi, somaQ, vidaAntes, manaAntes, maior, maiorEm = {}, 0, 0, nil, nil, 0, -1e9
-local function medirGolpe()
+local function medirGolpe(mem)
   local h, m = hp(), mana()
   local q = math.max(0, (vidaAntes or h) - h) + ((manaAntes or m) - m > 300 and manaAntes - m or 0)
   vidaAntes, manaAntes = h, m
   qi = qi % 8 + 1
   somaQ = somaQ + q - (quedas[qi] or 0)
   quedas[qi] = q
-  if somaQ > maior or now - maiorEm > 8000 then maior, maiorEm = somaQ, now end
+  if somaQ > maior or now - maiorEm > mem then maior, maiorEm = somaQ, now end
 end
 local function decide(tem, L) -- quero o anel no dedo?
   local h, m = hppercent(), manapercent()
   if not brigando() then return false, "esperando briga" end
-  if L.mago then
-    local perigo = hp() < L.k * maior
-    if now - inicio < 2000 then return true, "pondo o anel" end -- comeco da briga: ainda nao sei o tamanho do golpe
-    if not tem then return h <= L.a or m >= L.b or perigo, "anel fora: recuperando mana" end
-    if h >= L.c and m <= L.d and not perigo and now - posEm >= 2000 then return false, "tirando: recuperar mana" end
-    return true, "SEGURANDO na mana"
-  end
-  if not tem then return h <= L.a and m >= L.b, m < L.b and "mana baixa: sem anel" or "pronto" end
+  local perigo = L.k ~= nil and hp() < L.k * maior
+  if L.ini and L.ini > 0 and now - inicio < L.ini then return true, "comeco da briga" end
+  if not tem then return (h <= L.a or perigo) and m >= L.b, m < L.b and "mana baixa: sem anel" or "pronto" end
   if m <= L.d then return false, "mana acabou" end
-  return not (h >= L.c and now - posEm >= 400), "SEGURANDO na mana"
+  return not (h >= L.c and not perigo and now - posEm >= 400), "SEGURANDO na mana"
 end
 
 function Pala.ringTick()
   if hppercent() <= 0 then voo, lutaEm, soltei = nil, -1e9, false return end
-  medirGolpe()
+  local L = regra()
+  medirGolpe(L and L.mem or 8000)
   local tem = Pala.eRingNoDedo()
   if voo then
     if tem == voo.quer then -- chegou
       media = media * 0.7 + voo.n * 0.3
-      if now - anotei > 1500 then -- prova de que trocou: com que vida e mana, e em quanto tempo
+      if not tem or now - anotei > 1500 then -- prova de que trocou: com que vida e mana, e em quanto tempo
         anotei = now
-        Pala.arquivo("ring.txt", (tem and "PUS" or "TIREI") .. " em " .. now - voo.t .. " ms (" .. voo.n .. " pedido) hp " .. hppercent() .. " mp " .. manapercent() .. (Pala.emPvp and " PvP" or " bicho"))
+        Pala.arquivo("ring.txt", (tem and "PUS" or "TIREI") .. " em " .. now - voo.t .. " ms (" .. voo.n .. " pedido) " .. (tem and "" or "ficou " .. math.floor((now - posEm) / 100) / 10 .. " s no dedo ") .. "hp " .. hppercent() .. " mp " .. manapercent() .. (Pala.emPvp and " PvP" or " bicho"))
       end
       if tem then posEm, cfg.eRingMeu = now, true else
         tirouEm, cfg.eRingMeu = now, false
@@ -113,9 +137,7 @@ function Pala.ringTick()
       voo = nil
     elseif now - voo.t < espera() then return end -- ainda no ar: nao clica de novo
   elseif cfg.eRingMeu and not tem then cfg.eRingMeu, inicio = false, now end -- quebrou, caiu na morte ou voce tirou
-  local L = Pala.ERING[cfg.voc]
   if not L then return end
-  if cfg.voc == "RP" and Pala.eRingLento() then L = FIRME end
 
   if not cfg.eRing and not cfg.eRingMeu and not cfg.eRingAntes then voo, estado = nil, "" return end
   local quer, por_que = false, "desligado"
@@ -141,7 +163,10 @@ function Pala.ringTick()
   end
   if voo and voo.quer ~= quer then voo = nil end
   local n = voo and voo.n + 1 or 1
-  if quer and not tem and n == 1 and noDedo() ~= 0 then cfg.eRingAntes = getInactiveItemId(noDedo()) end
+  if quer and not tem and n == 1 and noDedo() ~= 0 then
+    cfg.eRingAntes = getInactiveItemId(noDedo())
+    cfg.eRingOutros[tostring(cfg.eRingAntes)] = true -- fica sabido: depois de morrer ou relogar ainda sei qual e o outro
+  end
   local foi = false
   if quer then foi = por() else foi = tirar() end
   if not foi then

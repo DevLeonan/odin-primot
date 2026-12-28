@@ -738,7 +738,7 @@ local function tick()
   if foco then c = getPlayerByName(foco) if not valido(c) or hppercent() <= 0 then return end else c = Pala.correrAtras() end
   if not c and naMao then naMao = false cacava = CaveBot.isOn() voltarACaca() end
   if c and not foco and CaveBot.isOn() then naMao = true end
-  if not c or #Pala.teclasDeAndar() > 0 then return end -- voce esta andando na mao: nao puxa
+  if not c or #Pala.teclasDeAndar() > 0 or Pala.salvarAnda() then return end -- voce esta andando na mao, ou a nave esta colando em quem ficou sem mana: nao puxa
   if not foco and CaveBot.isOn() then CaveBot.delay(400) end
   perseguir(c, verAlvo(c))
 end

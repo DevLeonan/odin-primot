@@ -1123,6 +1123,7 @@ macro(50, function()
     situacao = r and not r.quatro and "fora: o " .. r.nome .. " entrou" or "fora: na briga lutam so 3"
     return Pala.sairDaBriga()
   end
+  if Pala.salvarAnda() then situacao = "SALVANDO " .. tostring(Pala.salvandoQuem()) return end -- salvar.lua: colando em quem ficou sem mana
   if Pala.revidando() and not Pala.revideSemPista() then situacao = "REVIDANDO " .. tostring(Pala.focoPk()) return end -- revide.lua cuida do ataque e do follow
   atacarComLider()
   if Pala.correrAtras() then situacao = "NO ALVO" if g_game.isFollowing() then g_game.cancelFollow() end return end
