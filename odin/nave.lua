@@ -863,7 +863,7 @@ local function seguir()
     CaveBot.setOff()
     situacao = "voltando para a hunt"
     Pala.arquivo("piloto.txt", "nave: voltando sozinho para " .. lid.cave .. (lid.pvp and ", a briga continua" or ""))
-    Pala.iniciarIda("voltar para a nave", true)
+    Pala.iniciarIda("voltar para a nave", true, true)
   end
 end
 

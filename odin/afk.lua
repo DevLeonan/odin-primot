@@ -109,9 +109,9 @@ local function parar(motivo, defensivo)
 end
 
 local esperouTask, reescolhi
-local function iniciar(motivo, manual)
+local function iniciar(motivo, manual, fixa) -- fixa: esta hunt e nenhuma outra, mesmo com PK nela (o char volta para a nave, que esta brigando la)
   if manual then cfg.afkEsperar = 0 end -- voce mandou ir: nao espera o PK sair
-  if Pala.cacaHunt() ~= cave() and (cfg.autoCave or Pala.huntComPk(cave()) or Pala.huntMatando(cave()) or Pala.huntVazia(cave()) or Pala.huntBarrada(cave()) and cfg.insistir ~= cave()) then Pala.escolherCave() end -- com PK na hunt troca sempre, mesmo com a hunt fixada por voce
+  if not fixa and Pala.cacaHunt() ~= cave() and (cfg.autoCave or Pala.huntComPk(cave()) or Pala.huntMatando(cave()) or Pala.huntVazia(cave()) or Pala.huntBarrada(cave()) and cfg.insistir ~= cave()) then Pala.escolherCave() end -- com PK na hunt troca sempre, mesmo com a hunt fixada por voce
   local r = rota()
   if not r then return parar("a cave " .. tostring(cave()) .. " ainda nao tem caminho gravado.") end
   if perto(pos(), r[1]) > 30 then -- fora do templo: vai ate la primeiro, em vez de desistir
