@@ -145,6 +145,32 @@ onCreatureHealthPercentChange(function(c, hpp)
   s.kills = s.kills + 1
   s.por[nome] = (s.por[nome] or 0) + 1
   Pala.kills, Pala.killsPor = s.kills, s.por
+  if Pala.andarMatou then Pala.andarMatou(p.z) end
+end)
+-- BICHOS POR ANDAR: em hunt de varios andares, mostra em chars/<Char>/andares.txt quanto cada andar rende. Serve para tirar da rota o andar vazio
+local and_ = { h = nil, t = now, z = {} }
+local function andarDe(z) and_.z[z] = and_.z[z] or { k = 0, s = 0 } return and_.z[z] end
+function Pala.andarMatou(z) if CaveBot.isOn() then andarDe(z).k = andarDe(z).k + 1 end end
+macro(1000, function()
+  local h = CaveBot.isOn() and storage._configs.cavebot_configs.selected or nil
+  if h ~= and_.h then if h then and_ = { h = h, t = now, z = {} } end return end
+  if not h or isInPz() then return end
+  andarDe(posz()).s = andarDe(posz()).s + 1
+  if now - and_.t < 600000 then return end
+  local l, n = {}, 0
+  for z = 0, 15 do local x = and_.z[z] if x and x.s >= 5 then n = n + 1 l[#l + 1] = "andar " .. z .. ": " .. x.k .. " em " .. x.s .. "s (" .. math.floor(x.k / x.s * 3600) .. "/h)" end end
+  if n > 1 then arquivo("andares.txt", h .. "  " .. table.concat(l, "   ")) end
+  and_ = { h = h, t = now, z = {} }
+end)
+-- PASSAGEM NOVA: usou alguma coisa (espelho, alavanca) ou pisou num quadrado e apareceu longe. Fica em chars/<Char>/passagens.txt, para eu por na rota
+local usei
+if onUse then onUse(function(p, id) if p and p.x and p.x < 65535 then usei = { p = p, id = id, t = now } end end) end
+onPlayerPositionChange(function(novo, velho)
+  if not novo or not velho or hppercent() <= 0 then return end
+  local d = math.max(math.abs(novo.x - velho.x), math.abs(novo.y - velho.y))
+  if d <= 3 and math.abs(novo.z - velho.z) <= 1 or novo.z == 7 and math.abs(novo.x - 2047) <= 30 and math.abs(novo.y - 2050) <= 30 or velho.z == 7 and math.abs(velho.x - 2047) <= 30 and math.abs(velho.y - 2050) <= 30 then return end
+  local u = usei and now - usei.t < 2500 and " usando " .. tostring(usei.id) .. " em " .. usei.p.x .. "," .. usei.p.y .. "," .. usei.p.z or ""
+  arquivo("passagens.txt", velho.x .. "," .. velho.y .. "," .. velho.z .. " -> " .. novo.x .. "," .. novo.y .. "," .. novo.z .. u)
 end)
 macro(30000, function()
   for id, t in pairs(mortos) do if now - t > 30000 then mortos[id] = nil end end
