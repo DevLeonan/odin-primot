@@ -739,6 +739,7 @@ end
 local perdidoEm, perdidoVi = -1e9, -1e9
 local viLiderAqui = false -- renasci no templo: so saio depois de encontrar o lider aqui
 local function liderNoTemplo(L) return L.pos.z == 7 and perto(L.pos, { x = 2047, y = 2050, z = 7 }) <= 30 end
+function Pala.naveLiderTemplo() local L = vivo(G.lider) return L ~= nil and L.pos ~= nil and liderNoTemplo(L) end
 local function seguir()
   local nome = quemSigo()
   local L = vivo(nome) or vivo(G.lider)

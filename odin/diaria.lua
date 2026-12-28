@@ -6,7 +6,7 @@ if type(cfg.diaria) ~= "table" then cfg.diaria = {} end
 local VALE = 93600 -- 26 h sem o servidor repetir a missao: ja e outro dia
 local function hora() return os.time() end
 local function D() if type(cfg.diaria) ~= "table" then cfg.diaria = {} end return cfg.diaria end
-local vistas, nVistas = {}, 0
+local vistas, nVistas, carregouEm = {}, 0, now
 local function anota(t) Pala.arquivo("diaria.txt", t) end
 
 -- cada frase nova do servidor sobre a missao fica guardada: e assim que se descobre como ele avisa o progresso e o fim
@@ -74,18 +74,22 @@ local function lerChat()
   local K = modules.game_console
   local bar = K and K.consoleTabBar
   if not bar then return end
-  local achei, abas, linhas = nil, bar.getTabs and bar:getTabs() or bar.tabs or {}, 0
+  local achei, abas, linhas, ditas = nil, bar.getTabs and bar:getTabs() or bar.tabs or {}, 0, {}
   for _, aba in pairs(abas) do
     local p = bar:getTabPanel(aba)
     local buf = p and p:getChildById("consoleBuffer")
     for _, w in ipairs(buf and buf:getChildren() or {}) do
       local t = w:getText()
       linhas = linhas + 1
+      local b = type(t) == "string" and t:lower() or ""
+      if #ditas < 15 and not b:find("[free]", 1, true) and (b:find("daily", 1, true) or b:find("task", 1, true) or b:find("miss", 1, true) or b:find("bem%-vindo") or b:find("welcome", 1, true)) then ditas[#ditas + 1] = t:sub(1, 220) end
       if type(t) == "string" and t:find("Task: ?%[Daily Task%].*atual:") then achei = t end
     end
   end
   if achei then Pala.diariaLer(achei) end
-  if not achei and not Pala.diariaChat and linhas > 0 then Pala.diariaChat = true anota("chat lido: " .. linhas .. " linhas, sem a missao") end
+  if not achei and not Pala.diariaChat and linhas > 0 then Pala.diariaChat = true anota("chat lido: " .. linhas .. " linhas, sem a missao")
+    if not Pala.diariaDisse then Pala.diariaDisse = true for _, t in ipairs(ditas) do anota("  no chat: " .. t) end end
+  end
   return achei ~= nil
 end
 Pala.diariaLerChat = function() local ok, r = pcall(lerChat) if not ok and not Pala.diariaChat then Pala.diariaChat = true anota("chat: " .. tostring(r):sub(1, 150)) end return ok and r end
@@ -136,3 +140,65 @@ function Pala.diariaHunt()
   for hunt, n in pairs(nota) do if n > max and cfg.rotas[hunt] and Pala.podeHunt(hunt) then max, escolha = n, hunt end end
   return escolha
 end
+
+-- ---------------------------------------------------------------- RELOG PARA PEGAR A MISSAO
+-- Suporte do servidor, 28/12: "so deslogar e logar que aparece". Sem missao, o char sai e entra UMA vez quando esta no templo.
+-- So com a cacada automatica ligada, em PZ, sem PvP, sem boss e sem voce mexendo. Nao pega senha: e o mesmo "entrar de novo" da janela de morte.
+if cfg.diariaRelogOn == nil then cfg.diariaRelogOn = true end
+local gb, raiz = modules.game_bot, modules.corelib
+local ENTRE, POR_DIA = 36000, 2 -- no maximo de 10 em 10 h e 2 por dia
+gb.odinRelogs = gb.odinRelogs or {} -- fica na memoria do client: mesmo que o arquivo nao salve, nunca vira relog sem fim
+local quieto = nil
+local function lista()
+  if type(cfg.diariaRelogs) ~= "table" then cfg.diariaRelogs = {} end
+  local l = {}
+  for _, t in ipairs(cfg.diariaRelogs) do if hora() - t < 86400 and hora() >= t then l[#l + 1] = t end end
+  cfg.diariaRelogs = l
+  return l
+end
+local function podeRelogar()
+  if not cfg.diariaOn or not cfg.diariaRelogOn or aberta() then return false end
+  local l, mem = lista(), gb.odinRelogs[player:getName()] or 0
+  if #l >= POR_DIA or #l > 0 and hora() - l[#l] < ENTRE or hora() - mem < ENTRE then return false end
+  if hppercent() <= 0 or not isInPz() or not Pala.noTemplo() or isInFight() then return false end
+  if Pala.pvpAtivo() or Pala.revidando() or Pala.cacaAtiva() or Pala.bossando() or Pala.recarregando or Pala.tradeAberto and Pala.tradeAberto() then return false end
+  if #Pala.teclasDeAndar() > 0 or player:isWalking() then return false end
+  return Pala.naveMC() and Pala.naveLiderTemplo() or not Pala.naveMC() and Pala.viagem() ~= nil and Pala.cacando() -- parado na mao ninguem e desconectado. MC: so com o lider no templo, senao ele larga a hunt para reagrupar
+end
+local function entrarDeNovo()
+  local C = raiz.CharacterList or modules.client_entergame and modules.client_entergame.CharacterList
+  if not C or not C.doLogin then return anota("relog: este client nao deixa") end
+  local l = lista()
+  l[#l + 1] = hora()
+  gb.odinRelogs[player:getName()] = hora()
+  local v = Pala.viagem()
+  if v and not Pala.naveMC() then cfg.retomar = { t = hora(), depois = v } end
+  anota("sem missao: saindo e entrando de novo para o servidor mandar")
+  saveConfig()
+  -- fora do bot: se o login falhar, tenta de novo por 10 min
+  local jogo, agenda, rel, fora = g_game, raiz.scheduleEvent, raiz.g_clock, false
+  local fim, prox = rel.millis() + 600000, rel.millis() + 12000
+  local function vigia()
+    local t = rel.millis()
+    if jogo.isOnline() then
+      if fora or t > fim - 580000 then return end -- voltou, ou o servidor nem deixou sair
+    else
+      fora = true
+      if t > fim then return end
+      if t >= prox then
+        prox = t + 10000
+        if raiz.executeAutoReconnect then pcall(raiz.executeAutoReconnect) else pcall(C.doLogin) end
+      end
+    end
+    agenda(vigia, 500)
+  end
+  agenda(vigia, 500)
+  C.doLogin()
+end
+macro(1000, function()
+  if not podeRelogar() then quieto = nil return end
+  quieto = quieto or now
+  if now - quieto < 3000 or now < carregouEm + 9000 then return end -- o chat do login ja foi lido 2 vezes
+  quieto = nil
+  entrarDeNovo()
+end)

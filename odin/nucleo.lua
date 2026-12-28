@@ -215,6 +215,7 @@ function Pala.meuChar() return false end
 function Pala.huntDeOutroMeu() end
 function Pala.quererHunt() end
 function Pala.naveMC() return false end
+function Pala.naveLiderTemplo() return false end
 function Pala.redeLer() end -- rede.lua: chars de outro computador
 function Pala.redeEscrever() end
 function Pala.redeLigada() return false end
