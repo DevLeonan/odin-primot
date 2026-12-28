@@ -272,7 +272,7 @@ macro(1000, function()
   local outra = cfg.autoCave and cfg.afk and Pala.melhorCave() or nil
   if not outra or outra == selecionada() then trocaPara = nil
   elseif outra ~= trocaPara then trocaPara, trocaEm = outra, now
-  elseif now - trocaEm >= 60000 then
+  elseif now - trocaEm >= (os.time() - (tonumber(cfg.huntLivre) or 0) < 300 and Pala.taskPendentes and Pala.taskPendentes(selecionada()) ~= nil and 6000 or 60000) then -- acabou uma task aqui: sai logo
     trocaPara = nil
     return Pala.voltarTemplo("melhor hunt agora: " .. outra, "cave")
   end

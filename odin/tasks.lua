@@ -4,6 +4,8 @@
 Pala.usarAba("Cave")
 if cfg.modoTask == nil then cfg.modoTask = false end
 if cfg.taskJeito ~= "rapida" and cfg.taskJeito ~= "meio" and cfg.taskJeito ~= "gold" then cfg.taskJeito = "meio" end
+-- 28/12: cada task pronta paga 200 boss points, seja qual for. Para juntar boss point o que vale e fechar o maior numero delas por hora. So nos PCs do dono; depois disto a escolha e sua
+if not cfg.taskTokenV1 then cfg.taskTokenV1 = true if cfg.taskJeito == "meio" and (cfg.padraoVer == nil or tostring(cfg.padraoVer):find("%-n$")) then cfg.taskJeito = "rapida" end end
 if type(cfg.taskPular) ~= "table" then cfg.taskPular = {} end
 if type(cfg.taskRitmo) ~= "table" then cfg.taskRitmo = {} end -- "hunt|task" -> kills por hora que contaram de verdade
 if type(cfg.taskRuim) ~= "table" then cfg.taskRuim = {} end
@@ -134,14 +136,21 @@ macro(5000, function()
   if ok and s ~= gravado then gravado = s pcall(function() g_resources.writeFileContents(ARQ .. EU:gsub("[^%w]", "_") .. ".json", s) end) end
 end)
 local dosOutros, lidoOutros = {}, -1e9
+local quemFalta, nOutros = {}, 0 -- nome da task -> { { nome, f } }; quantos chars da nave mandaram a lista
 local function outros() -- nome da task -> { quanto falta em cada char da nave }
   if now - lidoOutros < 20000 then return dosOutros end
-  lidoOutros, dosOutros = now, {}
+  lidoOutros, dosOutros, quemFalta, nOutros = now, {}, {}, 0
   for _, s in ipairs(Pala.naveEstados()) do
     local arq = ARQ .. tostring(s.nome):gsub("[^%w]", "_") .. ".json"
     local ok, d = pcall(function() return g_resources.fileExists(arq) and json.decode(g_resources.readFileContents(arq)) end)
     if ok and type(d) == "table" and type(d.t) == "table" and os.time() - (tonumber(d.hora) or 0) < 3600 then
-      for _, x in ipairs(d.t) do if x.n and (tonumber(x.f) or 0) > 0 then dosOutros[x.n] = dosOutros[x.n] or {} table.insert(dosOutros[x.n], tonumber(x.f)) end end
+      nOutros = nOutros + 1
+      for _, x in ipairs(d.t) do
+        if x.n and (tonumber(x.f) or 0) > 0 then
+          dosOutros[x.n], quemFalta[x.n] = dosOutros[x.n] or {}, quemFalta[x.n] or {}
+          table.insert(dosOutros[x.n], tonumber(x.f)) table.insert(quemFalta[x.n], { nome = tostring(s.nome), f = tonumber(x.f) })
+        end
+      end
     end
   end
   return dosOutros
@@ -165,7 +174,12 @@ local function killsPorHora(hunt)
   return m.killsH * math.max(1, math.min(1.5, lvl() / (m.lvl or lvl())))
 end
 -- { task -> kills por hora que contam } nesta hunt
-local function serve(hunt) return Pala.podeHunt(hunt) and Pala.notaHunt(hunt) > 0 end -- so onde eu ja sei que aguento
+local function serve(hunt) -- so onde eu ja sei que aguento, ou onde cai 60 levels atras: hoje o level ja permite (Wyrm e Fury ficou esquecida do level 489 ao 600)
+  if not Pala.podeHunt(hunt) then return false end
+  if Pala.notaHunt(hunt) > 0 then return true end
+  local m = cfg.medidas[hunt]
+  return m ~= nil and (m.motivo == "MORREU" or m.motivo == "forte demais") and (m.seg or 0) >= 60 and lvl() >= (tonumber(m.lvl) or 9999) + 60
+end
 local function ritmos(hunt)
   local mobs, total = mobsDa(hunt)
   local r = {}
@@ -233,6 +247,32 @@ function Pala.taskNota(nome)
   if c.max <= 0 then return end
   return (c.pts[nome] or 0) / c.max
 end
+-- quantas tasks desta hunt ainda faltam, somando a nave toda. nil = ainda nao sei; 0 = nao ha mais nada para fazer aqui
+function Pala.taskPendentes(hunt)
+  if not cfg.modoTask or #L.lista == 0 or not cfg.rotas[hunt or ""] then return end
+  if (cfg.taskRuim[hunt] or 0) > os.time() then return 0 end
+  local naNave, n = outros(), 0
+  for t in pairs(ritmos(hunt)) do
+    if not cfg.taskPular[t.name] then n = n + (falta(t) > 0 and 1 or 0) + #(naNave[t.name] or {}) end
+  end
+  return n
+end
+-- ACABOU UMA TASK AQUI (minha ou de um da nave): compara todas as hunts de novo na hora. Antes ficava 30 min na hunt fraca, ou ate acabar outra task pequena de la.
+-- A conta fica guardada na config: morrer ou recarregar bem na hora em que a task fecha nao perde o aviso
+local carregouT = now
+macro(2000, function()
+  if not cfg.modoTask or not cfg.autoCave or Pala.naveMC() or CaveBot.isOff() or Pala.noTemplo() or now - carregouT < 30000 then return end
+  local h = storage._configs.cavebot_configs.selected
+  local n = Pala.taskPendentes(h)
+  if not n then return end
+  local p = cfg.taskPend
+  if type(p) == "table" and p.h == h and p.q == nOutros and n < (tonumber(p.n) or 0) or n == 0 and os.time() - (tonumber(cfg.huntLivre) or 0) > 240 then
+    anota("acabou uma task em " .. h .. " (" .. n .. " ainda faltam la, contando a nave): escolho a hunt de novo")
+    mudou = true
+    Pala.escolherDeNovo()
+  end
+  if type(p) ~= "table" or p.h ~= h or p.n ~= n or p.q ~= nOutros then cfg.taskPend = { h = h, n = n, q = nOutros } end
+end)
 -- acabou de entrar e a lista ainda nao chegou: fica onde esta, no maximo 1 minuto
 function Pala.taskEspera() return cfg.modoTask == true and #L.lista == 0 and tentou < 4 and not Pala.naveMC() end
 -- quanto este grupo faz questao da hunt da task, em parte do gold da melhor hunt: serve para dividir as hunts com seus outros chars
@@ -258,6 +298,11 @@ function Pala.taskCartao()
   if not h then return end
   local t, horas = taskDaHunt(h)
   if t then return { nome = curta(t), feito = tonumber(t.kills) or 0, total = math.max(1, tonumber(t.required) or 1), horas = horas } end
+  local naNave = outros()
+  for x in pairs(ritmos(h)) do -- a minha acabou, mas falta para um da nave: mostra a dele, senao parece tempo perdido
+    local q = naNave[x.name] and quemFalta[x.name] and quemFalta[x.name][1]
+    if x.done and q then local r = math.max(1, tonumber(x.required) or 1) return { nome = curta(x) .. " (" .. q.nome:sub(1, 10) .. ")", feito = math.max(0, r - q.f), total = r } end
+  end
   for x in pairs(ritmos(h)) do if x.done then return { nome = curta(x) .. ": pronta", feito = 1 } end end
   return { nome = "esta hunt nao tem" }
 end
@@ -273,12 +318,19 @@ end
 
 -- ---------------------------------------------------------------- aprende o ritmo de verdade e percebe quando a hunt nao conta
 local rit = nil
+local function somaNave(h) -- quanto falta, somado, para os outros da nave nas tasks desta hunt
+  local s, naNave = 0, outros()
+  for t in pairs(ritmos(h)) do for _, f in ipairs(naNave[t.name] or {}) do s = s + f end end
+  return s
+end
 macro(1000, function()
   local h = atual()
   if CaveBot.isOff() or isInPz() or Pala.indo() or hppercent() <= 0 or Pala.revidando() or Pala.cacaAtiva() or not cfg.rotas[h] then rit = nil ganhou = {} return end
-  if not rit or rit.h ~= h then rit = { h = h, t = now, kills = Pala.kills or 0, semNada = Pala.kills or 0 } ganhou = {} return end
+  if not rit or rit.h ~= h then rit = { h = h, t = now, kills = Pala.kills or 0, semNada = Pala.kills or 0, nave = somaNave(h) } ganhou = {} return end
   local contou = false
   for _ in pairs(ganhou) do contou = true end
+  local sn = somaNave(h)
+  if sn ~= rit.nave then contou = contou or sn < rit.nave rit.nave = sn end -- contou para um da nave: a hunt serve, mesmo com a minha pronta
   if contou then rit.semNada = Pala.kills or 0 end
   local seg = (now - rit.t) / 1000
   if seg >= 180 then
@@ -292,7 +344,7 @@ macro(1000, function()
     rit.t, ganhou, mudou = now, {}, true
   end
   -- 120 bichos e nenhum contou: a task ja estava pronta ou o bicho daqui e outro
-  if cfg.modoTask and not Pala.naveMC() and #L.lista > 0 and (fazer().pts[h] or 0) > 0 and (Pala.kills or 0) - rit.semNada >= 120 then
+  if cfg.modoTask and not Pala.naveMC() and #L.lista > 0 and (fazer().pts[h] or 0) > 0 and (Pala.kills or 0) - rit.semNada >= (rit.nave > 0 and 240 or 120) then
     cfg.taskRuim[h], mudou, rit = os.time() + 10800, true, nil
     anota("120 bichos em " .. h .. " e nenhum contou para task: evito por 3 h")
     Pala.taskPedir()

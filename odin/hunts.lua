@@ -372,11 +372,14 @@ function Pala.melhorCave()
   local ma, mn = cfg.medidas[a], melhor and cfg.medidas[melhor.nome]
   local chute = ma and mn and ma.lvl and mn.lvl and lvl() - ma.lvl <= 60 and mn.lvl > lvl() * 1.5
   if melhor and (not notaAtual or voltar or melhor.pontos > notaAtual * (melhor.task and 1.3 or chute and 1.6 or quantos() > 1 and 1.25 or 1.1)) then para = melhor.nome end
-  -- modo task: tambem FICA. So muda quando a hunt de agora nao tem mais task para fazer, e depois de pelo menos 30 min nela
+  -- modo task: tambem FICA. So muda quando acaba uma task aqui (tasks.lua chama escolherDeNovo) ou quando nao ha mais nenhuma
   local taskAqui = false
   if melhor and melhor.task then
-    for _, h in ipairs(Pala.rankingHunts()) do if h.nome == a and h.task and h.task > 0 then taskAqui = true end end
-    if os.time() - (tonumber(cfg.huntDesde) or 0) < 1800 then taskAqui = true end
+    local aqui = 0
+    for _, h in ipairs(Pala.rankingHunts()) do if h.nome == a and h.task and h.task > 0 then taskAqui, aqui = true, h.task end end
+    -- outra hunt fecha task 3 vezes mais rapido: vai, em vez de ficar dias numa task de 50 mil com outra de 30 min esperando
+    if taskAqui and melhor.nome ~= a and melhor.task >= aqui * 3 and os.time() - (tonumber(cfg.huntDesde) or 0) >= 600 then taskAqui = false end
+    if os.time() - (tonumber(cfg.huntDesde) or 0) < 600 and not (Pala.taskPendentes and Pala.taskPendentes(a) == 0) then taskAqui = true end -- sem nada para fazer aqui: vai embora na hora
   end
   if notaAtual and os.time() - (tonumber(cfg.huntLivre) or 0) > 300 and (taskAqui or not (melhor and melhor.task)) then
     para = a
