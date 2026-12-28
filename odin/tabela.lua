@@ -107,7 +107,7 @@ local function pintar()
       por(miss[i], d.ok and "FEITA" or milhar(d.f or 0) .. "/" .. milhar(d.t), d.ok and "#8fe39a" or "#ffffff")
       barras[i]:setWidth(math.max(1, math.floor((CEL - 16) * p)))
       if not d.ok or not bichos then bichos, coins = type(d.b) == "table" and d.b or {}, d.c end
-    else por(miss[i], "sem noticia", "#6d6d76") end
+    else por(miss[i], "sem missao", "#6d6d76") end
   end
   por(mNome, "MISSAO DIARIA" .. (coins and "  +" .. coins .. " coins" or ""))
   local tb = bichos and table.concat(bichos, ", ") or "o servidor mostra quando\no char entra no jogo"

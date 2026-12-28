@@ -37,6 +37,9 @@ function Pala.limiteOnde(h)
   if type(h) ~= "string" then return end
   for _, r in pairs(dados().ig) do if type(r) == "table" and r.h == h and Pala.limiteBloqueado(r.nome) and os.time() - (tonumber(r.t) or 0) < OUTROS then return r.nome end end
 end
+function Pala.limiteNaHunt(h) -- alguem da lista de 1 hora me matou nesta hunt
+  for _, r in pairs(dados().ig) do if type(r) == "table" and r.h == h and Pala.limiteBloqueado(r.nome) then return r.nome end end
+end
 function Pala.limiteFalta(nome) -- minutos que ele ainda fica na lista
   local r = type(nome) == "string" and dados().ig[nome:lower()]
   return type(r) == "table" and math.max(0, HORA - os.time() + (tonumber(r.t) or 0)) / 60 or 0

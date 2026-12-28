@@ -48,7 +48,7 @@ function Pala.diariaLer(t)
       d.coins = tonumber(d.premio:lower():match("(%d+)%s*boss coin"))
       anota("MISSAO: " .. table.concat(bichos, ", ") .. " " .. a .. "/" .. b .. ". Premio: " .. d.premio)
     end
-    d.feito, d.total, d.em, d.oficial, d.duvida = a, b, hora(), a, nil
+    d.feito, d.total, d.em, d.mudo = a, b, hora(), nil
     if a >= b then return fechar("o servidor mostrou " .. a .. "/" .. b) end
     return saveConfig()
   end
@@ -60,7 +60,7 @@ function Pala.diariaLer(t)
   end
   a, b = t:match("(%d+)%s*/%s*(%d+)")
   if a and d.total and tonumber(b) == d.total then
-    d.feito, d.em, d.oficial, d.duvida = tonumber(a), hora(), tonumber(a), nil
+    d.feito, d.em, d.mudo = tonumber(a), hora(), nil
     if d.feito >= d.total then fechar("o servidor mostrou " .. a .. "/" .. b) end
     return
   end
@@ -91,19 +91,23 @@ end
 Pala.diariaLerChat = function() local ok, r = pcall(lerChat) if not ok and not Pala.diariaChat then Pala.diariaChat = true anota("chat: " .. tostring(r):sub(1, 150)) end return ok and r end
 for _, ms in ipairs({ 1500, 6000, 20000 }) do schedule(ms, Pala.diariaLerChat) end
 
--- entre um login e outro o servidor pode nao dizer o progresso: conto os bichos daqui. So serve para mostrar, e para nao ficar la para sempre se o aviso do fim escapar
+-- conto os bichos daqui so para perceber quando o servidor parou de avisar
 local kAntes
 macro(5000, function()
   local d = aberta()
+  if not d then kAntes = nil return end
   local k = 0
   for _, b in ipairs(d and d.bichos or {}) do k = k + (tonumber((Pala.killsPor or {})[b]) or 0) end
   if not Pala.killsPor then return end
   local n = kAntes and k - kAntes or 0
   kAntes = k
   if not d or n <= 0 or n > 500 then return end
-  d.feito = (tonumber(d.feito) or 0) + n
-  if d.feito > d.total * 1.5 then
-    if not d.duvida then d.duvida = true anota("ja matei bem mais que " .. d.total .. " e o servidor nao avisou nada: volto as hunts normais ate ele falar da missao de novo") saveConfig() end
+  -- o servidor manda "[Daily Task] Progresso: 12/10000" a cada bicho que conta. 100 bichos sem nenhum aviso: este char nao tem missao, ou ela ja acabou
+  d.mudo = (tonumber(d.mudo) or 0) + n
+  if d.mudo >= 100 then
+    anota("100 bichos da missao e nenhum aviso de progresso: este char nao tem missao aberta. Espero o servidor falar dela de novo")
+    cfg.diaria = {}
+    saveConfig()
   end
 end)
 
@@ -111,7 +115,7 @@ end)
 function Pala.diariaEstado()
   local d = D()
   if type(d.bichos) ~= "table" or hora() - (tonumber(d.em) or 0) > VALE then return end
-  return { b = d.bichos, f = math.floor(math.min(d.feito or 0, d.total or 0)), t = d.total, ok = d.feita or nil, em = d.em, c = d.coins, du = d.duvida }
+  return { b = d.bichos, f = math.floor(math.min(d.feito or 0, d.total or 0)), t = d.total, ok = d.feita or nil, em = d.em, c = d.coins }
 end
 -- a hunt que serve para mais chars da nave ao mesmo tempo. nil = ninguem tem missao aberta, ou nao conheco hunt com esses bichos
 local escolha, escolhaEm = nil, -1e9
@@ -123,7 +127,7 @@ function Pala.diariaHunt()
   if Pala.bossDosOutros then for _, s in ipairs(Pala.bossDosOutros(true)) do if type(s.d) == "table" then todas[#todas + 1] = s.d end end end
   local nota, max = {}, 0
   for _, d in ipairs(todas) do
-    if not d.ok and not d.du and type(d.b) == "table" and (tonumber(d.f) or 0) < (tonumber(d.t) or 0) then
+    if not d.ok and type(d.b) == "table" and (tonumber(d.f) or 0) < (tonumber(d.t) or 0) then
       for hunt, k in pairs(Pala.taskHuntsDe and Pala.taskHuntsDe(d.b) or {}) do
         nota[hunt] = (nota[hunt] or 0) + k
       end
