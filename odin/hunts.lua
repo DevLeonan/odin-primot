@@ -279,6 +279,13 @@ function Pala.rankingHunts()
     local t = Pala.taskNota(h.nome) -- modo task ligado: manda a hunt que fecha task mais rapido
     if t then h.task, h.pontos = t, t * 2 + h.pontos * 0.01 end
   end
+  -- SO SOBROU TASK LONGA: vai na que mais rende ENTRE AS QUE TEM TASK. 29/12 13:10: o Druid, com o modo task ligado, foi para a werelion, onde nao tinha
+  -- mais nenhuma. So fica sem task quando as que tem dao menos da metade da exp da melhor (o Knight sozinho na guzzlemaw: 26kk contra 150kk)
+  if Pala.taskLonga and Pala.taskLonga() then
+    local topo = 0
+    for _, h in ipairs(l) do if not h.cheia then topo = math.max(topo, h.nota) end end
+    for _, h in ipairs(l) do if Pala.taskTem(h.nome) and h.nota >= topo / 2 then h.temTask, h.pontos = true, h.pontos + 10 end end
+  end
   table.sort(l, function(a, b) if a.pontos ~= b.pontos then return a.pontos > b.pontos end return a.min > b.min end)
   return l
 end
@@ -386,6 +393,13 @@ function Pala.huntMatando(nome) return nome ~= nil and cfg.insistir ~= nome and 
 function Pala.melhorCave()
   local a = atual()
   if not POR[a] then return a end -- cave sua: nao mexe
+  -- VOCE ESCOLHEU NA MAO e ligou o modo task: a sua escolha vale por 2 h, ate acabar a task de la ou ate morrer nela. Antes o piloto trocava em 13 s
+  if cfg.insistir == a and cfg.modoTask and os.time() - (tonumber(cfg.insistirEm) or 0) < 7200 and not Pala.huntVazia(a) then
+    local n = Pala.taskPendentes and Pala.taskPendentes(a)
+    if n and n > 0 then cfg.insistirTask = true end
+    if not (cfg.insistirTask and n == 0) then return a end
+    cfg.insistir, cfg.insistirTask = nil, nil
+  end
   if Pala.taskEspera() and livre(a) and not fora(a) and lvl() >= POR[a][3] * 0.6 then return a end -- morri nela: nao espera a lista das tasks, senao volta para morrer de novo
   -- MISSAO DIARIA (diaria.lua): enquanto algum char da nave tiver missao aberta, e la que se caca. Morreu para PK nela: fora por 20 min, em vez de 1 h; se quem matou esta na lista de 1 hora, espera ele sair da lista
   local d = Pala.diariaHunt and Pala.diariaHunt()
@@ -437,7 +451,7 @@ function Pala.irParaHunt(nome)
     Pala.refresh("autoCave")
     Pala.aviso("Piloto desligado: voce escolheu a hunt.")
   end
-  cfg.insistir = nome
+  cfg.insistir, cfg.insistirEm, cfg.insistirTask = nome, os.time(), nil
   CaveBot.setCurrentProfile(nome)
   CaveBot.setOff()
   if isInPz() and Pala.noTemplo() then Pala.iniciarIda("hunt escolhida", true) else Pala.voltarTemplo("ir para " .. POR[nome][2], "cave") end
@@ -459,7 +473,7 @@ macro(300, function()
   if a ~= vista then
     vista = a
     if a ~= Pala.caveMinha and not Pala.medindo() and not Pala.explorando() and not Pala.bossando() then
-      Pala.caveMinha, cfg.insistir = a, a
+      Pala.caveMinha, cfg.insistir, cfg.insistirEm, cfg.insistirTask = a, a, os.time(), nil
       if a then cfg.vazias[a], cfg.huntNao[a] = nil, nil end
       if cfg.autoCave then cfg.autoCave = false Pala.refresh("autoCave") end
       Pala.arquivo("piloto.txt", "voce escolheu a hunt " .. tostring(a))

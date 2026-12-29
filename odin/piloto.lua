@@ -36,9 +36,10 @@ local function parouPor(m)
   cfg.motivoParada = (m:find("^botao") or m == "menu" or m == "cancelado por voce") and "voce parou" or m
 end
 local autoAntes = cfg.autoCave
-macro(1000, function() if cfg.autoCave and not autoAntes then Pala.escolherDeNovo() end autoAntes = cfg.autoCave end) -- voce ligou o automatico, ou acabou um teste
+macro(1000, function() if cfg.autoCave and not autoAntes then if now - (Pala.autoPorTask or -1e9) > 3000 then cfg.insistir = nil end Pala.escolherDeNovo() end autoAntes = cfg.autoCave end) -- voce ligou o automatico, ou acabou um teste
 macro(1000, function() if cfg.motivoParada and Pala.cacando() then cfg.motivoParada = nil end end)
 function Pala.largarVolta() if tarefa then tarefa = nil Pala.naoIrTemplo() end end
+function Pala.viagemMudar(d) if tarefa then tarefa.depois = d end end -- cofre.lua: ja estou indo ao templo, so muda o que faco la
 function Pala.viagem() return tarefa and tarefa.depois or Pala.indo() and "cave" or nil end
 
 -- ---------------------------------------------------------------- parar de verdade
@@ -146,6 +147,7 @@ macro(500, function()
       tarefa.fala, tarefa.resets = now, tarefa.resets + 1
       say("!reset")
     end
+  elseif tarefa.depois == "cofre" then if Pala.cofreAcabou() then tarefa.depois = "cave" end -- cofre.lua: passando boss coins
   elseif tarefa.depois == "cave" then
     tarefa = nil
     Pala.iniciarIda("piloto")

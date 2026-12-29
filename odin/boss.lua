@@ -110,6 +110,7 @@ local function acabar(motivo)
   local r = B.run
   if type(r) ~= "table" then return end
   B.fez, B.run, B.ultima = r.id, nil, hora()
+  if (r.moedas or 0) > 0 then Pala.cofreMarcar("bosses") end
   mudar(nil)
   texto, alvo, luta = "", nil, nil
   if TargetBot.isOn() then TargetBot.setOff() end

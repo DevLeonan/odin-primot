@@ -25,6 +25,7 @@ local function fechar(motivo)
   local d = D()
   if d.feita then return end
   d.feita, d.feitaEm, d.feito = true, hora(), d.total
+  schedule(6000, function() Pala.cofreMarcar("missao diaria") end)
   anota("FEITA: " .. motivo)
   Pala.aviso("MISSAO DIARIA PRONTA! " .. (d.coins and d.coins .. " boss coins." or ""), "ok")
   saveConfig()

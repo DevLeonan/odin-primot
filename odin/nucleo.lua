@@ -298,6 +298,13 @@ function Pala.amigosLista() return {} end
 function Pala.amigosPk() end
 function Pala.deveConta() return false end
 function Pala.comprandoStamina() return false end
+function Pala.cofreMarcar() end -- cofre.lua: boss coins num char so
+function Pala.cofreEstado() end
+function Pala.cofreAnda() return false end
+function Pala.cofreAcabou() return true end
+function Pala.cofreSegura() return false end
+function Pala.cofreTexto() end
+function Pala.cofreOuvir() end
 function Pala.cacaAlvo() end -- player que estou cacando (so quem decide: lider ou char sozinho)
 function Pala.cacaAtiva() return false end -- a viagem e da caca, nao da hunt
 function Pala.cacaHunt() end

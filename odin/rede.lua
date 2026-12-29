@@ -404,6 +404,7 @@ local function p3(s) local x, y, z = s:match("^(%d+),(%d+),(%d+)$") return x and
 local function ouvir(nome, tipo, s, privado)
   if tipo == "N" then return receberPlano(nome, s) end
   if tipo == "K" then return Pala.colaOuvir(nome, s) end
+  if tipo == "B" then return privado and Pala.cofreOuvir(nome, s) end
   if tipo == "V" or tipo == "X" then return privado and Pala.socorroOuvir(tipo, nome, s) end
   if tipo == "M" then -- os chars de quem manda: qualquer um deles pode repassar o plano
     local m = Pala.quemManda and Pala.quemManda()

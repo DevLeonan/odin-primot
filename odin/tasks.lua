@@ -250,6 +250,8 @@ function Pala.taskLonga()
   local h = fazer().horas
   return h ~= nil and h > 8
 end
+-- a hunt tem alguma task minha para fazer? (longa tambem conta)
+function Pala.taskTem(nome) return cfg.modoTask == true and #L.lista > 0 and (fazer().pts[nome] or 0) > 0 end
 -- nota de 0 a 1 para o ranking das hunts; nil = o modo esta desligado ou nao ha mais task para fazer
 function Pala.taskNota(nome)
   if not cfg.modoTask or Pala.naveMC() then return end
@@ -288,7 +290,7 @@ macro(5000, function()
   if not cfg.modoTask or not cfg.autoCave or Pala.naveMC() or #L.lista == 0 or now - carregouT < 30000 then return end
   local l = Pala.taskLonga()
   if l and cfg.taskLongaAntes ~= true then
-    anota("sozinho e so task de mais de 8 h (a mais rapida: " .. math.floor(fazer().horas) .. " h): escolho a hunt por exp e gold")
+    anota("sozinho e so task de mais de 8 h (a mais rapida: " .. math.floor(fazer().horas) .. " h): escolho a que mais rende entre as que tem task")
     Pala.escolherDeNovo()
   end
   cfg.taskLongaAntes = l
@@ -404,7 +406,7 @@ function Pala.mudarModoTask(v)
   if v and Pala.naveMC() then return Pala.aviso("Na nave quem escolhe a hunt e o lider. Ligue no " .. tostring(Pala.liderNave()) .. ".") end
   if v and #L.lista == 0 then Pala.taskPedir() return Pala.aviso("Ainda nao recebi a lista de tasks do servidor. Espere uns segundos e clique de novo.", "perigo") end
   cfg.modoTask, mudou, avisouFim = v, true, false
-  if v and not cfg.autoCave then cfg.autoCave = true Pala.refresh("autoCave") end -- quem troca de hunt e o piloto
+  if v and not cfg.autoCave then cfg.autoCave, Pala.autoPorTask = true, now Pala.refresh("autoCave") end -- quem troca de hunt e o piloto
   if v then
     local l = proximas()
     local p = l[1] and not l[1].pulada and l[1]

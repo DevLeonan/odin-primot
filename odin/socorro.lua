@@ -451,7 +451,7 @@ macro(300, function()
   if not manda and (Pala.limiteTregua() or chamado and eleEsta(chamado.hunt)) then return end
   if not fresco or now - chamado.t > 20000 or now - acabouEm < 3000 or now - semRota < 10000 or now - naMao < 120000 or now - (Pala.parouTudoEm or -1e9) < 300000 then return end
   local tinhaCaca = type(cfg.caca) == "table" and cfg.caca or nil
-  if hppercent() < 35 or tinhaCaca and tinhaCaca.reforco or Pala.revidando() or Pala.comprandoStamina() or Pala.ignorado(chamado.pk) then return end
+  if hppercent() < 35 or tinhaCaca and tinhaCaca.reforco or Pala.revidando() or Pala.comprandoStamina() or Pala.ignorado(chamado.pk) or Pala.cofreSegura() then return end
   if not chamado.hunt or not cfg.rotas[chamado.hunt] then
     if perto(pos(), chamado.pos) > 90 then
       semRota = now -- tenta de novo em 10 s

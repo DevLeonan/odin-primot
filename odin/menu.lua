@@ -13,6 +13,7 @@ function Pala.fazendo() -- texto, cor
   if n then return "Atras de " .. n, "#ff9a8a" end
   if Pala.bossando() then return Pala.bossTexto(), "#ffb84d" end
   if Pala.comprandoStamina() then return "Comprando stamina", "#ffd97a" end
+  if Pala.cofreTexto() then return Pala.cofreTexto(), "#ffd97a" end
   if Pala.naveMC() then return "Na nave, segue o lider", "#8fc7ff" end
   if Pala.medindo() then return "Testando " .. bonito(cave), "#ffd97a" end
   if Pala.voltando() then return "Voltando ao templo", "#ffd97a" end
@@ -252,6 +253,7 @@ table.insert(vivos, function()
   end
   lista:setText(table.concat(t, "\n"))
 end)
+if Pala.cofreBotao then c.acao(function() return Pala.cofreBotao() end, function() Pala.cofreClique() end, "Acabou os bosses ou a missao diaria: o char encontra no templo quem guarda e passa as boss coins por trade. So aceita se tudo conferir", nil, true) end
 c.liga("staminaAuto", "Comprar stamina", "So abaixo do limite, uma por vez, e usa as guardadas antes de comprar")
 c.liga("sellall", "Vender loot")
 c.liga("lootAuto", "Pegar so o que vende")

@@ -759,7 +759,7 @@ macro(100, function()
   end
   if voltarParaEla() then return end
   if fase == "guarda" then seguindo = false return guardar() end
-  if Pala.viagem() == "stamina" or Pala.comprandoStamina() then desdeFase, status = now, "comprando stamina antes" return end
+  if Pala.viagem() == "stamina" or Pala.viagem() == "cofre" or Pala.comprandoStamina() then desdeFase, status = now, "comprando stamina antes" return end
   local pronto = filaPontos and #filaPontos == 0 or carregar()
 
   -- na tela
