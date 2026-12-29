@@ -129,6 +129,24 @@ local function barrada(nome)
   return true
 end
 Pala.huntBarrada = barrada
+-- NAO QUERO ESTA HUNT SOZINHO (29/12): o modo task pos o Knight sozinho na falcon por uma task de 30 horas, com pouca exp. Vale ate voce escolher a hunt
+-- na mao de novo. Com a nave junto (2 chars ou mais) ela continua valendo
+if type(cfg.huntNao) ~= "table" then cfg.huntNao = {} end
+local function recusada(nome) return cfg.huntNao[nome] == true and cfg.insistir ~= nome and quantos() < 2 end
+local function fora(nome) return barrada(nome) or recusada(nome) end
+function Pala.huntRecusar(nome)
+  nome = nome or atual()
+  if not POR[nome] then return Pala.aviso("Escolha uma hunt primeiro.") end
+  if Pala.naveMC() then return Pala.aviso("Este char segue o lider. Faca isso no lider.") end
+  cfg.huntNao[nome] = true
+  if cfg.insistir == nome then cfg.insistir = nil end
+  if not cfg.autoCave then cfg.autoCave = true Pala.refresh("autoCave") end -- sem o piloto ele ficaria parado nela
+  Pala.huntEsquecer()
+  Pala.escolherDeNovo()
+  Pala.arquivo("piloto.txt", "voce nao quer " .. nome .. " sozinho")
+  Pala.aviso("Sozinho nao caco mais em " .. POR[nome][2] .. ". Vou para outra hunt.", "ok")
+  saveConfig()
+end
 function Pala.huntBarrar(nome, quantos)
   if not POR[nome] then return end
   if type(cfg.naveCaiu) ~= "table" then cfg.naveCaiu = {} end
@@ -140,7 +158,7 @@ function Pala.huntBarrar(nome, quantos)
 end
 local function falhou(m) return m ~= nil and (m.motivo == "forte demais" or m.motivo == "MORREU") end
 function Pala.podeHunt(nome)
-  if barrada(nome) or semBicho(nome) then return false end
+  if fora(nome) or semBicho(nome) then return false end
   local nivel, f = forca()
   local m, p = cfg.medidas[nome], cfg.perigo[nome]
   if p and not eraMenor(p.tam) and (p.n >= 2 or f < 1 and POR[nome][3] > nivel) and lvl() < p.lvl + 25 then return false end -- o desconto da nave nao vale para onde ela mesma ja morreu
@@ -350,13 +368,14 @@ function Pala.huntNova(nome) -- o level que ela pede eu ainda nao tinha
 end
 function Pala.huntEscolhida() cfg.huntDesde = os.time() cfg.huntLivre, cfg.huntNivel = nil, math.max(tonumber(cfg.huntNivel) or 0, (forca())) end
 local guardada, quando = nil, 0
+function Pala.huntEsquecer() guardada = nil end
 -- tudo que eu queria esta bloqueado: a mais forte que ainda e facil para mim, nunca a que acabou de me matar
 function Pala.huntReserva(a)
   local m, topo = nil, nil
   for _, h in ipairs(HUNTS) do
     local nome, min = h[1], h[3]
     if nome ~= a and cfg.rotas[nome] and not semBicho(nome) and not Pala.huntDeOutroMeu(nome) then
-      local nota = barrada(nome) and 5e4 - min or livre(nome) and (min <= lvl() * (freio()) * 0.7 and 1e6 + min or 5e5 - min) or 1e5 - min
+      local nota = fora(nome) and 5e4 - min or livre(nome) and (min <= lvl() * (freio()) * 0.7 and 1e6 + min or 5e5 - min) or 1e5 - min
       if not topo or nota > topo then m, topo = nome, nota end
     end
   end
@@ -367,7 +386,7 @@ function Pala.huntMatando(nome) return nome ~= nil and cfg.insistir ~= nome and 
 function Pala.melhorCave()
   local a = atual()
   if not POR[a] then return a end -- cave sua: nao mexe
-  if Pala.taskEspera() and livre(a) and not barrada(a) and lvl() >= POR[a][3] * 0.6 then return a end -- morri nela: nao espera a lista das tasks, senao volta para morrer de novo
+  if Pala.taskEspera() and livre(a) and not fora(a) and lvl() >= POR[a][3] * 0.6 then return a end -- morri nela: nao espera a lista das tasks, senao volta para morrer de novo
   -- MISSAO DIARIA (diaria.lua): enquanto algum char da nave tiver missao aberta, e la que se caca. Morreu para PK nela: fora por 20 min, em vez de 1 h; se quem matou esta na lista de 1 hora, espera ele sair da lista
   local d = Pala.diariaHunt and Pala.diariaHunt()
   if d and Pala.podeHunt(d) and not Pala.huntDeOutroMeu(d) and math.max(cfg.cheias[d] or 0, tonumber(pkHunts()[d]) or 0) - os.time() < 2400 and not (Pala.limiteNaHunt and Pala.limiteNaHunt(d)) then return d end
@@ -379,7 +398,7 @@ function Pala.melhorCave()
     if not h.cheia and not melhor then melhor = h end
   end
   -- a vida baixou muito nela e a conta passou a pedir mais level, mas ninguem morreu: continua. So morte (cheias, perigo) ou reset tiram
-  if not notaAtual and livre(a) and not barrada(a) and not cfg.perigo[a] and lvl() >= (tonumber(cfg.huntNivel) or 0) * 0.8 and lvl() >= POR[a][3] * 0.6 then notaAtual = melhor and melhor.pontos or 1 end
+  if not notaAtual and livre(a) and not fora(a) and not cfg.perigo[a] and lvl() >= (tonumber(cfg.huntNivel) or 0) * 0.8 and lvl() >= POR[a][3] * 0.6 then notaAtual = melhor and melhor.pontos or 1 end
   local para = a
   -- a hunt de onde saiu por morte ou por estar cheia: liberou e e a melhor, volta mesmo com vantagem pequena
   local voltar = melhor and cfg.huntDeixada == melhor.nome and melhor.nome ~= a
@@ -411,7 +430,7 @@ end
 function Pala.nomeDaHunt(nome) return POR[nome] and POR[nome][2] or tostring(nome) end
 function Pala.irParaHunt(nome)
   if not cfg.rotas[nome] then return Pala.aviso("Essa hunt nao tem caminho gravado.") end
-  cfg.vazias[nome] = nil -- voce mandou: tento de novo
+  cfg.vazias[nome], cfg.huntNao[nome] = nil, nil -- voce mandou: tento de novo
   if not Pala.podeHunt(nome) then Pala.aviso("Cuidado: recomendado level " .. Pala.levelDaHunt(nome) .. "+.", "perigo") end
   if cfg.autoCave then
     cfg.autoCave = false
@@ -441,7 +460,7 @@ macro(300, function()
     vista = a
     if a ~= Pala.caveMinha and not Pala.medindo() and not Pala.explorando() and not Pala.bossando() then
       Pala.caveMinha, cfg.insistir = a, a
-      if a then cfg.vazias[a] = nil end
+      if a then cfg.vazias[a], cfg.huntNao[a] = nil, nil end
       if cfg.autoCave then cfg.autoCave = false Pala.refresh("autoCave") end
       Pala.arquivo("piloto.txt", "voce escolheu a hunt " .. tostring(a))
       Pala.aviso("Hunt fixada: " .. (POR[a] and POR[a][2] or tostring(a)) .. ". Para o automatico, ligue Melhor hunt sozinho.", "ok")

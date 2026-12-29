@@ -217,13 +217,14 @@ local function fazer()
   local naNave = outros()
   local peso = cfg.taskJeito == "meio" and 2 or 0
   for nome in pairs(cfg.rotas) do
-    local soma = 0
+    local soma, rapida = 0, nil
     for t, k in pairs(ritmos(nome)) do
       if k > 0 and not cfg.taskPular[t.name] then
         local f = falta(t)
         if f > 0 then
           soma = soma + k / f
           local h = f / k
+          rapida = math.min(rapida or h, h)
           local v = c.melhorDa[t]
           if serve(nome) and (not v or h < v.horas) then c.melhorDa[t] = { hunt = nome, horas = h, k = k } end
         end
@@ -235,17 +236,25 @@ local function fazer()
     if soma > 0 and (cfg.taskRuim[nome] or 0) < os.time() then
       c.pts[nome] = soma / (1 + peso * math.max(0, 1 - ouro / topo)) -- topo: a que mais da gold e esta livre agora
       if serve(nome) then c.max = math.max(c.max, c.pts[nome]) else c.pts[nome] = nil end
+      if rapida and serve(nome) and (cfg.cheias[nome] or 0) < os.time() and not Pala.huntComPk(nome) then c.horas = math.min(c.horas or rapida, rapida) end
     end
   end
   for _, t in ipairs(L.lista) do if falta(t) > 0 and not c.melhorDa[t] and not cfg.taskPular[t.name] then table.insert(c.nunca, t) end end
   contas = c
   return c
 end
+-- SOZINHO E SO SOBROU TASK DE MAIS DE 8 HORAS (29/12): o Knight foi para a falcon (30 h) e depois para a guzzlemaw (40 h, 26kk de exp/h). A task nao fecha
+-- hoje de qualquer jeito: escolhe a hunt por exp e gold, como no modo normal. Apareceu uma mais curta, o modo task volta a mandar
+function Pala.taskLonga()
+  if not cfg.modoTask or (Pala.grupoNave and Pala.grupoNave() or 1) > 1 then return false end
+  local h = fazer().horas
+  return h ~= nil and h > 8
+end
 -- nota de 0 a 1 para o ranking das hunts; nil = o modo esta desligado ou nao ha mais task para fazer
 function Pala.taskNota(nome)
   if not cfg.modoTask or Pala.naveMC() then return end
   local c = fazer()
-  if c.max <= 0 then return end
+  if c.max <= 0 or Pala.taskLonga() then return end
   return (c.pts[nome] or 0) / c.max
 end
 -- quantas tasks desta hunt ainda faltam, somando a nave toda. nil = ainda nao sei; 0 = nao ha mais nada para fazer aqui
@@ -273,6 +282,16 @@ macro(2000, function()
     Pala.escolherDeNovo()
   end
   if type(p) ~= "table" or p.h ~= h or p.n ~= n or p.q ~= nOutros then cfg.taskPend = { h = h, n = n, q = nOutros } end
+end)
+-- ficou so task longa: a hunt de agora foi escolhida pela task, entao compara todas de novo, uma vez
+macro(5000, function()
+  if not cfg.modoTask or not cfg.autoCave or Pala.naveMC() or #L.lista == 0 or now - carregouT < 30000 then return end
+  local l = Pala.taskLonga()
+  if l and cfg.taskLongaAntes ~= true then
+    anota("sozinho e so task de mais de 8 h (a mais rapida: " .. math.floor(fazer().horas) .. " h): escolho a hunt por exp e gold")
+    Pala.escolherDeNovo()
+  end
+  cfg.taskLongaAntes = l
 end)
 -- acabou de entrar e a lista ainda nao chegou: fica onde esta, no maximo 1 minuto
 function Pala.taskEspera() return cfg.modoTask == true and #L.lista == 0 and tentou < 4 and not Pala.naveMC() end

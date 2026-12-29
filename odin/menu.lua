@@ -41,7 +41,7 @@ local function bancos()
 end
 
 -- ---------------------------------------------------------------- a janela
-local W, H, CW = 780, 548, 184
+local W, H, CW = 780, 578, 184
 local win = setupUI(string.format([[
 UIWidget
   id: odinMenu
@@ -177,6 +177,7 @@ c.acao(function() return Pala.bossando() and "PARAR OS BOSSES" or Pala.bossResum
 c.acao("ESPERA DOS BOSSES E MISSAO", function() Pala.abrirBosses() end, "Quanto falta para cada boss e a missao diaria, um char do lado do outro")
 c.liga("diariaOn", "Missao diaria primeiro", "A hunt e a da missao diaria enquanto algum char da nave nao terminar. Paga boss coin")
 c.liga("evitarCheia", "Fugir de hunt cheia")
+c.acao(function() return "NAO QUERO " .. Pala.nomeDaHunt(storage._configs.cavebot_configs.selected):upper():sub(1, 16) end, function() Pala.huntRecusar() end, "Este char sai daqui e nunca mais caca sozinho nesta hunt. Para liberar de novo, escolha a hunt na mao em Escolher a hunt")
 c.ir("Escolher a hunt", "Cave", "Escolher a hunt")
 c.ir("Ver as tasks", "Cave", "Modo task")
 c.acao("TESTAR HUNTS NOVAS", function() Pala.testarHunts() end, "Vai nas hunts que ainda nao conhece e mede exp e gold")
