@@ -19,6 +19,7 @@ local ABAS = {
     { "Ataque", {
       { "s:magias", "Usar magias", sub = { "k:manaMin" } },
       { "s:area", "Magias de area", sub = { "k:minMobs" } },
+      { "s:exeta", "Exeta res", voc = "EK", sub = { "s:exetaIr" } },
       { "s:runa", "SD e Mega SD" },
       { "s:runaArea", "Runas de area" },
       { "s:antiRed", "Protecao de red" },

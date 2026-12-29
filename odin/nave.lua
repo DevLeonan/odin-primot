@@ -1191,6 +1191,7 @@ macro(50, function()
   if Pala.salvarAnda() then situacao = "SALVANDO " .. tostring(Pala.salvandoQuem()) return end -- salvar.lua: colando em quem ficou sem mana
   if Pala.revidando() and not Pala.revideSemPista() and not Pala.questAtiva() then situacao = "REVIDANDO " .. tostring(Pala.focoPk()) return end -- revide.lua cuida do ataque e do follow
   atacarComLider()
+  if Pala.exetaIndo() then situacao = "EXETA no mago" return end
   if Pala.correrAtras() then situacao = "NO ALVO" if g_game.isFollowing() then g_game.cancelFollow() end return end
   if Pala.comprandoStamina() then situacao = "comprando stamina" return end
   if Pala.cofreAnda() then situacao = Pala.cofreTexto() if g_game.isFollowing() then g_game.cancelFollow() end return end

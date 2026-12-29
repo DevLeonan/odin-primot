@@ -233,6 +233,7 @@ c.acao(function() return Pala.questBotao() end, function() Pala.questClique() en
 c.acao("CHAMAR OS MCs", aperta("CHAMAR MCs DE VOLTA"), "Todos voltam a seguir o lider")
 c.acao("COMBO NO ALVO", function() Pala.soltarCombo() end, "Todos soltam o golpe mais forte juntos")
 c.acao("LOGAR TODOS", aperta("LOGAR TODOS"), "Entra com os outros chars que ja estao na tela de login")
+c.liga("exeta", "Knight: exeta res", "O Knight chama os bichos colados nele sempre que a magia recarrega. Se tiver bicho num mago, ele vai ate la e chama")
 c.liga("naveAceita", "Este char participa")
 c.ir("NAVES COM OUTRO PC", "Party", nil, "Todos da party, seus e dos amigos, em uma ou duas naves")
 c.ir("Cadastrar nick do amigo", "Party", "Cadastrar nick do amigo")

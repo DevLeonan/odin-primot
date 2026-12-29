@@ -298,6 +298,7 @@ function Pala.amigosLista() return {} end
 function Pala.amigosPk() end
 function Pala.deveConta() return false end
 function Pala.comprandoStamina() return false end
+function Pala.exetaIndo() return false end -- exeta.lua: o Knight indo tirar bicho de cima do mago
 function Pala.questAtiva() end -- quest.lua: todas as naves em fila atras do Knight
 function Pala.questConfia() return false end
 function Pala.questTexto() end

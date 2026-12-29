@@ -45,6 +45,7 @@ schedule(1200, function()
   C.odinRitmo = C.walk
   local semLurar, de = nil, nil
   C.walk = function(creature, config, targets)
+    if Pala.exetaIndo() then return end
     if CaveBot.isOff() or Pala.naveMC() then return C.odinRitmo(creature, config, targets) end
     if Pala.ritmoDecidir(targets) then return andar() end
     TargetBot.allowCaveBot(0)
