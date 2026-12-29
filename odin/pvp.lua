@@ -198,7 +198,7 @@ Pala.tecla("teclaMwTras", "MW de fuga", "Magic wall entre voce e quem esta te pe
 Pala.tecla("teclaPanico", "PANICO", "MW de fuga, haste, potion e cura forte, tudo de uma vez", function()
   mwFuga()
   Pala.haste()
-  for _, words in ipairs(Pala.voc().forte) do if Pala.cast(words) then break end end
+  for _, words in ipairs(Pala.curas(true)) do if Pala.cast(words) then break end end
   Pala.usarItem(Pala.potionAtual(true))
   Pala.aviso("PANICO!", "perigo")
 end)

@@ -192,6 +192,21 @@ function Pala.huntAqui(onde)
   end
   return melhor
 end
+-- a briga pode ser em outro andar da mesma hunt: 29/12 10:57 o Druid apanhou 2 min em 446,486,10, a entrada da werelion e 449,484,9, e ninguem soube onde ir
+function Pala.huntPerto(onde)
+  local certa = Pala.huntAqui(onde)
+  if certa then return certa end
+  local p, melhor, md = onde or pos(), nil, nil
+  for nome, r in pairs(cfg.rotas) do
+    local u = POR[nome] and type(r) == "table" and r[#r]
+    if u then
+      local x, y, z = u.nx or u.x, u.ny or u.y, u.nz or u.z
+      local d, a = math.max(math.abs(x - p.x), math.abs(y - p.y)), math.abs(z - p.z)
+      if a <= 3 and d <= 100 and (not md or d + a * 10 < md) then melhor, md = nome, d + a * 10 end
+    end
+  end
+  return melhor
+end
 local function livre(nome)
   return not semBicho(nome) and math.max(cfg.cheias[nome] or 0, tonumber(pkHunts()[nome]) or 0) < os.time() and not Pala.huntDeOutroMeu(nome) -- outro char seu ja esta la
 end

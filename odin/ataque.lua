@@ -216,7 +216,7 @@ macro(50, function()
   if ehPlayer and not cfg.atacarPlayer and not revide then return end
   local v = Pala.voc()
   if hppercent() <= cfg.hpCritico then -- a cura vem primeiro
-    for _, words in ipairs(v.forte) do if Pala.canCast(words) then return end end
+    for _, words in ipairs(Pala.curas(true)) do if Pala.canCast(words) then return end end
   end
 
   local eu, onde = pos(), target:getPosition()

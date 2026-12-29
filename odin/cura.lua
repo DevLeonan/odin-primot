@@ -39,8 +39,7 @@ macro(1000, function()
 end)
 
 local function melhorCura(hpp)
-  local v = Pala.voc()
-  return (hpp <= Pala.v("hpForte") or hpp <= cfg.hpCritico) and v.forte or v.leve
+  return Pala.curas(hpp <= Pala.v("hpForte") or hpp <= cfg.hpCritico)
 end
 -- a melhor haste que o level permite
 function Pala.haste(reserva)
@@ -69,7 +68,7 @@ end
 local sioFalhas, sioVolta = 0, 0
 local function curarAliado(v, hpp)
   if Pala.reforcoSai(player:getName()) then return false end -- fora da briga: so cuido de mim
-  if not v.sio or hpp <= Pala.v("hpForte") or hpp <= cfg.hpCritico then return false end
+  if not v.sio or hpp <= Pala.v("hpForte") or hpp <= cfg.hpCritico or Pala.magoPrecisaDaVita(hpp) then return false end
   local perto = 0
   if v.grupo and (cfg.curaGrupo or Pala.naveOn()) then -- pedia "nao ter sio", e quem nao tem sio ja saiu na linha de cima: nunca curava 2 de uma vez
     for _, a in ipairs(aliadosFeridos(cfg.curaGrupoHp)) do if a.d <= 4 then perto = perto + 1 end end
@@ -121,7 +120,7 @@ macro(50, function()
   if cfg.antiParalyze and isParalyzed() and Pala.haste() then return end
   local v = Pala.voc()
   if v.escudo and cfg.utamo and not isInPz() and not hasManaShield() and manapercent() >= 15 and not Pala.eRingEmVezDeUtamo() and Pala.cast(v.escudo) then return end
-  if v.grupo and not Pala.reforcoSai(player:getName()) and (cfg.curaGrupo or Pala.naveOn()) and hpp > cfg.hpCritico and Pala.canCast(v.grupo, Pala.reserva()) and partyFerida() and Pala.cast(v.grupo) then return end
+  if v.grupo and not Pala.magoPrecisaDaVita(hpp) and not Pala.reforcoSai(player:getName()) and (cfg.curaGrupo or Pala.naveOn()) and hpp > cfg.hpCritico and Pala.canCast(v.grupo, Pala.reserva()) and partyFerida() and Pala.cast(v.grupo) then return end
   if hpp <= Pala.v("hpForte") or isInPz() then return end
 
   local target = Pala.alvo()

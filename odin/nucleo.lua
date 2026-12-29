@@ -200,6 +200,15 @@ onTextMessage(function(mode, text)
   last = nil
 end)
 
+-- MAGO SO USA EXURA VITA (29/12, pedido do dono): exura e exura gran curam pouco e gastam a mesma recarga, e a vita ficava sem sair na hora do combo.
+-- As fracas so abaixo do level da vita (depois de um reset) ou se o servidor recusar a vita
+function Pala.curas(forte)
+  local v = Pala.voc()
+  if v.mago and lvl() >= SPELLS["exura vita"].lvl and not Pala.deMolho("exura vita") then return { "exura vita" } end
+  return forte and v.forte or v.leve
+end
+-- em PvP a cura do aliado so sai com o mago quase cheio: ela gasta a recarga da vita
+function Pala.magoPrecisaDaVita(hpp) return Pala.voc().mago == true and Pala.emPvp and hpp < 95 end
 -- mana que sempre sobra para uma cura do seu level
 function Pala.reserva()
   local l = lvl()

@@ -163,6 +163,7 @@ local function mesmaNave(a, b)
   return false
 end
 local evito -- { pk, hunt, de, t }: onde esta o player que passou do limite de mortes (limite.lua)
+local disseVersao = {}
 local chamado, chamadoId = nil, nil -- { de, pk, pos, alvo, hp, hunt, t, fim }
 local function receberFicha(nome, s)
   local lider, resto = s:match("^([^;]+);(.+)$")
@@ -181,6 +182,7 @@ local function receberFicha(nome, s)
   for k, a in pairs(t) do if not valido(k, a, 57600) then t[k] = nil end end
   t[nome] = { lider = lider, l = l, hora = os.time() }
   gravarArq(ARQ_L, t)
+  if not disseVersao[nome] and OdinN then disseVersao[nome] = true Pala.partyMandar("X", "!versao;ODIN;" .. OdinN, { para = nome, ttl = 30000, sempre = true }) end -- para saber daqui se o outro PC atualizou
   if novo then
     disse[nome:lower()] = math.min(disse[nome:lower()] or -1e9, now - 1e6) -- acabei de ouvir: ja me apresento tambem
     Pala.aviso("SOCORRO LIGADO com a nave de " .. lider .. ".", "ok")
@@ -190,7 +192,8 @@ local function receberFicha(nome, s)
 end
 -- quem foi chamado responde: "vou" ou por que nao vai. Sem isso parecia que o outro PC estava quebrado
 local MOTIVO = { vou = "esta indo ajudar", limite = "nao vai: ja morreu demais para ele", tregua = "nao vai agora: esperando depois de morrer demais", ignorado = "nao vai: ele esta em IGNORAR la",
-  parado = "nao vai: apertaram PARAR TUDO la", teclas = "nao vai: estao andando na mao la", brigando = "nao vai agora: tambem esta em PvP", rota = "nao vai: nao sabe o caminho", desligado = "nao vai" }
+  parado = "nao vai: apertaram PARAR TUDO la", teclas = "nao vai: estao andando na mao la", brigando = "nao vai agora: tambem esta em PvP", rota = "nao vai: nao sabe o caminho", desligado = "nao vai",
+  morto = "nao vai agora: acabou de morrer", vida = "nao vai agora: esta com pouca vida", stamina = "nao vai agora: comprando stamina", outro = "nao vai agora: ja esta ajudando outro PC" }
 local respondi = {}
 local function responder(de, pk, m, min)
   if type(de) == "string" and Pala.meuChar(de) then return end -- char meu, neste PC: nao precisa de mensagem
@@ -198,10 +201,11 @@ local function responder(de, pk, m, min)
   local k = de .. pk .. m
   if now - (respondi[k] or -1e9) < 60000 then return end
   respondi[k] = now
-  Pala.partyMandar("X", "!" .. m .. ";" .. pk .. ";" .. math.max(0, math.ceil(min or 0)), { para = de, ttl = 12000 })
+  Pala.partyMandar("X", "!" .. m .. ";" .. pk .. ";" .. math.max(0, math.ceil(min or 0)), { para = de, ttl = 20000, urgente = true, sempre = true })
 end
 local function receberResposta(nome, s)
   local m, pk, min = s:match("^!(%a+);([^;]+);(%d+)$")
+  if m == "versao" then return anota(nome .. " esta no ODIN " .. min) end
   if not m or not MOTIVO[m] or #pk > 40 then return end
   local t = nome .. " " .. MOTIVO[m] .. (tonumber(min) > 0 and " (mais " .. min .. " min)" or "")
   anota("resposta: " .. t .. " [" .. pk .. "]")
@@ -218,7 +222,7 @@ local function receberChamado(nome, s)
   if marca then h = h:sub(1, -3) end
   local abriram = marca ~= nil and cfg.abrirJunto == true
   local manda = abriram -- so quando voce abriu PK a lista de 1 hora nao segura (limite.lua)
-  if not cfg.rotas[h] then h = Pala.huntAqui(a) end
+  if not cfg.rotas[h] then h = Pala.huntPerto(a) end
   if not manda and Pala.limiteBloqueado(pk) then
     responder(nome, pk, "limite", Pala.limiteFalta(pk))
     evito = { pk = pk, hunt = h, de = nome, t = now } return
@@ -228,7 +232,10 @@ local function receberChamado(nome, s)
     responder(nome, la, "limite", Pala.limiteFalta(la))
     evito = { pk = la, hunt = h, de = nome, t = now } return
   end
-  if chamado and not chamado.fim and now - chamado.t < FRESCO and not mesmaNave(chamado.de, nome) then return end -- ja estou indo ajudar outro PC: um de cada vez
+  if chamado and not chamado.fim and now - chamado.t < FRESCO and not mesmaNave(chamado.de, nome) then
+    if chamado.pk ~= pk then responder(nome, pk, "outro") end
+    return
+  end -- ja estou indo ajudar outro PC: um de cada vez
   chamado = { de = nome, pk = pk, pos = a, alvo = b, hp = tonumber(hp), hunt = h, t = now, manda = manda or nil, abri = abriram and marca == "!" or nil }
 end
 function Pala.socorroOuvir(tipo, nome, s)
@@ -273,7 +280,7 @@ local function huntDaBriga(onde) -- a hunt da nave, se a briga e nela; se fui pe
   local t = n and cfg.rotas[n]
   local u = type(t) == "table" and t[#t]
   if u and math.max(math.abs((u.nx or u.x) - onde.x), math.abs((u.ny or u.y) - onde.y)) <= 200 then return n end
-  return Pala.huntAqui(onde) or n or "-"
+  return Pala.huntPerto(onde) or n or "-"
 end
 local indo, acabouEm = nil, -1e9 -- indo = { de, pk, hunt, t, ult = ultima vez que ele apareceu }
 local naMao, ultimoPk = -1e9, nil
@@ -322,9 +329,15 @@ macro(500, function()
   local pk, onde, hp, marca = pvpDaNave()
   local L = Pala.naveMC() and Pala.naveLider()
   local dono = indo and indo.pk or L and type(L.soc) == "string" and type(L.caca) == "table" and L.caca.n or now - acabouEm < 25000 and ultimoPk or nil
-  if pk and pk == dono then return end -- fui eu que cheguei para ajudar: quem chama e a nave atacada. Outro player em cima de mim e briga nova, e eu chamo
+  -- 29/12 10:36: o Jogado chamou e caiu. Os meus continuaram la contra os mesmos PKs e ninguem chamou mais ninguem: dois morreram sozinhos.
+  -- Quem chamou calou (caiu, saiu) e eu ainda brigo: agora quem chama sou eu
+  local calou = not chamado or chamado.fim or chamado.pk ~= pk or now - chamado.t > 15000
+  if pk and pk == dono and not calou then return end -- fui eu que cheguei para ajudar: quem chama e a nave atacada. Outro player em cima de mim e briga nova, e eu chamo
   if not pk or Pala.protegido(pk) or not onde then
     if avisados and now - avisados > 9000 then
+      if Pala.naveSolo() then -- CADA UM NA SUA: eu cai ou sai, mas outro char meu ainda briga: nao acabou
+        for _, s in ipairs(Pala.meusChars()) do if s.nome ~= EU and s.pvp and not s.pz and (s.hp or 0) > 0 then return end end
+      end
       avisados = false
       soloDizer("-", true)
       for lider in pairs(chamei) do Pala.partyMandar("X", "-", { para = lider, ttl = 8000 }) end
@@ -381,6 +394,12 @@ end
 macro(300, function()
   if not cfg.socorroNick or Pala.naveMC() then indo = nil return end
   local fresco = chamado and not chamado.fim and now - chamado.t < FRESCO
+  if fresco and now - chamado.t < 3000 then -- quem chamou sempre fica sabendo: antes, em alguns casos, este PC ficava mudo
+    if hppercent() <= 0 then responder(chamado.de, chamado.pk, "morto")
+    elseif indo and indo.pk == chamado.pk then responder(chamado.de, chamado.pk, "vou")
+    elseif not indo and Pala.comprandoStamina() then responder(chamado.de, chamado.pk, "stamina")
+    elseif not indo and hppercent() < 35 then responder(chamado.de, chamado.pk, "vida") end
+  end
   if indo then
     local c = cfg.caca
     if hppercent() <= 0 then return acabou("morri") end
@@ -477,7 +496,7 @@ local function genteDe(nome)
   end
   return l
 end
-local pvpEm = -1e9
+local pvpEm, entrei = -1e9, -1e9
 macro(250, function()
   if not cfg.socorroNick or not cfg.naveParty or hppercent() <= 0 then return end
   local e = player:getShield()
@@ -493,15 +512,16 @@ macro(250, function()
     end
     for _, n in ipairs(genteDe(de)) do
       local c = getPlayerByName(n)
-      if c and c:getShield() == 1 then cfg.socParty = true return g_game.partyJoin(c:getId()) end
+      if c and c:getShield() == 1 then cfg.socParty, entrei = true, now return g_game.partyJoin(c:getId()) end
     end
     return
   end
-  if cfg.socParty and not membro then cfg.socParty = nil end
-  -- quem caca sozinho e entrou na party do outro: sai quando a briga acaba
-  if cfg.socParty and membro and not Pala.naveOn() and (not isInFight() or isInPz()) and now - (Pala.saiuParty or -1e9) > 3000 then Pala.saiuParty = now return g_game.partyLeave() end
-  -- estou na briga: convida rapido todo mundo que veio ajudar
   if pvpDaNave() then pvpEm = now end
+  if Pala.naveSolo() and manda and now - pvpEm < 30000 then cfg.socParty = true end -- a party da briga fui eu que montei: ela tambem acaba com a briga
+  if cfg.socParty and not membro and not manda and now - entrei > 5000 then cfg.socParty = nil end -- o servidor demora a mostrar o escudo: sem os 5 s eu esquecia que entrei e ficava na party do outro PC
+  -- quem caca sozinho e entrou na party do outro: sai quando a briga acaba
+  if cfg.socParty and (membro or manda and now - pvpEm > 15000) and not Pala.naveOn() and (not isInFight() or isInPz()) and now - (Pala.saiuParty or -1e9) > 3000 then Pala.saiuParty = now return g_game.partyLeave() end
+  -- estou na briga: convida rapido todo mundo que veio ajudar
   if membro or now - pvpEm > 30000 or not Pala.naveSolo() and not chefe() then return end
   for _, n in ipairs(genteDe()) do
     local c = getPlayerByName(n)
