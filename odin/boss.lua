@@ -159,7 +159,7 @@ local function ocupadoComOutra()
     or Pala.explorando() or hppercent() <= 0
 end
 local function verificar(noTemplo)
-  if Pala.bossando() or not cfg.bossAuto or not cfg.afk or souMC() or os.time() - cfg.pvpVisto < 180 then return end
+  if Pala.bossando() or Pala.questAtiva() or not cfg.bossAuto or not cfg.afk or souMC() or os.time() - cfg.pvpVisto < 180 then return end
   if noTemplo then if type(cfg.caca) == "table" or Pala.medindo() or Pala.recarregando or hppercent() <= 0 then return end
   elseif CaveBot.isOff() or isInPz() or now - carregou < 60000 or ocupadoComOutra() then return end
   if B.parouEm and hora() - B.parouEm < 21600 then return end

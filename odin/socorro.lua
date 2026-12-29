@@ -192,7 +192,7 @@ local function receberFicha(nome, s)
 end
 -- quem foi chamado responde: "vou" ou por que nao vai. Sem isso parecia que o outro PC estava quebrado
 local MOTIVO = { vou = "esta indo ajudar", limite = "nao vai: ja morreu demais para ele", tregua = "nao vai agora: esperando depois de morrer demais", ignorado = "nao vai: ele esta em IGNORAR la",
-  parado = "nao vai: apertaram PARAR TUDO la", teclas = "nao vai: estao andando na mao la", brigando = "nao vai agora: tambem esta em PvP", rota = "nao vai: nao sabe o caminho", desligado = "nao vai",
+  parado = "nao vai: apertaram PARAR TUDO la", teclas = "nao vai: estao andando na mao la", brigando = "nao vai agora: tambem esta em PvP", rota = "nao vai: nao sabe o caminho", desligado = "nao vai", quest = "nao vai: esta em modo quest",
   morto = "nao vai agora: acabou de morrer", vida = "nao vai agora: esta com pouca vida", stamina = "nao vai agora: comprando stamina", outro = "nao vai agora: ja esta ajudando outro PC" }
 local respondi = {}
 local function responder(de, pk, m, min)
@@ -392,7 +392,11 @@ local function voltarPraCasa(motivo, texto)
   Pala.pararCaca(texto)
 end
 macro(300, function()
-  if not cfg.socorroNick or Pala.naveMC() then indo = nil return end
+  if not cfg.socorroNick or Pala.naveMC() or Pala.questAtiva() then
+    if indo == nil and chamado and now - chamado.t < 3000 and Pala.questAtiva() then responder(chamado.de, chamado.pk, "quest") end
+    indo = nil
+    return
+  end
   local fresco = chamado and not chamado.fim and now - chamado.t < FRESCO
   if fresco and now - chamado.t < 3000 then -- quem chamou sempre fica sabendo: antes, em alguns casos, este PC ficava mudo
     if hppercent() <= 0 then responder(chamado.de, chamado.pk, "morto")

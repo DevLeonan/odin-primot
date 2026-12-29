@@ -55,7 +55,7 @@ if cfg.naveN ~= 2 then cfg.naveN = 1 end
 local function divisao() local d = ler("divisao") return type(d) == "table" and d or nil end
 local function pendente() local d = divisao() return d ~= nil and d.id ~= cfg.naveDivId end
 -- CADA UM NA SUA (arquivo nave/solo.json: { on, id }): nenhuma nave. Cada char caca sozinho a propria missao ou task, e no PvP todos vao (socorro.lua)
-local function solo() local s = ler("solo") return type(s) == "table" and s.on == true and s or nil end
+local function solo() if Pala.questAtiva() then return nil end local s = ler("solo") return type(s) == "table" and s.on == true and s or nil end
 function Pala.naveSolo() return solo() ~= nil end
 local function dividida() if solo() then return nil end local d = divisao() return d ~= nil and d.on == true and not pendente() and (not d.rede or d.lider[2] ~= "") and d or nil end
 local function juncao() local r = Pala.reforcoAtual() return r and r.para and r.fase == "chegou" and r or nil end
@@ -65,7 +65,7 @@ local function arqGrupo(x) return (x or minhaNave()) == 2 and "grupo2" or "grupo
 local function lerGrupo(arq) local s = solo() if s then return { on = false, id = "solo" .. tostring(s.id) } end return ler(arq) end
 local G = lerGrupo(arqGrupo(cfg.naveN)) or { on = false }
 local function souLider() return G.on and G.lider == EU end
-local function convidado() return veio(EU) or cfg.naveAceita and (pendente() and table.contains(G.membros or {}, EU) or not G.so or table.contains(G.so, EU)) end
+local function convidado() return veio(EU) or (cfg.naveAceita or Pala.questAtiva() ~= nil) and (pendente() and table.contains(G.membros or {}, EU) or not G.so or table.contains(G.so, EU)) end
 -- os MCs da nave e, numa briga com socorro, tambem quem veio ajudar
 local function membros()
   local r = juncao()
@@ -1040,6 +1040,18 @@ local function atacarComLider()
   if seguroAntes and not (a and a.player) and not Pala.maoFechada() then seguroAntes = nil g_game.setSafeFight(true) end
   if not G.monstros or not minhaVez(false) or atual or isInPz() then return end
   local melhor, md
+  if Pala.questAtiva() then -- na quest todos batem no mesmo: o bicho mais perto de quem tanca, ate 7 sqm, sem sair da fila
+    for _, m in ipairs(getSpectators(false)) do
+      if m:isMonster() and m:getHealthPercent() > 0 then
+        local p = m:getPosition()
+        local d = perto(pos(), p)
+        local q = perto(L.pos, p) * 10 + d
+        if d <= (cfg.voc == "EK" and 1 or 7) and (not md or q < md) and canShoot(p, 7) then melhor, md = m, q end
+      end
+    end
+    if melhor and now - atacou > 300 then atacou = now g_game.attack(melhor) end
+    return
+  end
   for _, m in ipairs(getSpectators(false)) do
     if m:isMonster() and m:getHealthPercent() > 0 then
       local q = perto(pos(), m:getPosition())
@@ -1177,7 +1189,7 @@ macro(50, function()
     return Pala.sairDaBriga()
   end
   if Pala.salvarAnda() then situacao = "SALVANDO " .. tostring(Pala.salvandoQuem()) return end -- salvar.lua: colando em quem ficou sem mana
-  if Pala.revidando() and not Pala.revideSemPista() then situacao = "REVIDANDO " .. tostring(Pala.focoPk()) return end -- revide.lua cuida do ataque e do follow
+  if Pala.revidando() and not Pala.revideSemPista() and not Pala.questAtiva() then situacao = "REVIDANDO " .. tostring(Pala.focoPk()) return end -- revide.lua cuida do ataque e do follow
   atacarComLider()
   if Pala.correrAtras() then situacao = "NO ALVO" if g_game.isFollowing() then g_game.cancelFollow() end return end
   if Pala.comprandoStamina() then situacao = "comprando stamina" return end
@@ -1581,6 +1593,7 @@ function Pala.naveCadaUm(on)
 end
 macro(1000, function()
   local s = ler("solo")
+  if Pala.questAtiva() or cfg.questId then return end
   if type(s) ~= "table" or s.id == cfg.soloId or hppercent() <= 0 then return end
   if not s.on and not cfg.soloAntes then cfg.soloId = s.id return end
   if Pala.revidando() or Pala.pvpAtivo() or Pala.bossando() or Pala.cacaAtiva() or Pala.recarregando or #Pala.teclasDeAndar() > 0 then return end -- acaba o que esta fazendo

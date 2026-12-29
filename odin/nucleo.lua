@@ -298,6 +298,10 @@ function Pala.amigosLista() return {} end
 function Pala.amigosPk() end
 function Pala.deveConta() return false end
 function Pala.comprandoStamina() return false end
+function Pala.questAtiva() end -- quest.lua: todas as naves em fila atras do Knight
+function Pala.questConfia() return false end
+function Pala.questTexto() end
+function Pala.questOuvir() end
 function Pala.cofreMarcar() end -- cofre.lua: boss coins num char so
 function Pala.cofreEstado() end
 function Pala.cofreAnda() return false end

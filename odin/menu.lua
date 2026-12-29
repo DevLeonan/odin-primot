@@ -13,6 +13,7 @@ function Pala.fazendo() -- texto, cor
   if n then return "Atras de " .. n, "#ff9a8a" end
   if Pala.bossando() then return Pala.bossTexto(), "#ffb84d" end
   if Pala.comprandoStamina() then return "Comprando stamina", "#ffd97a" end
+  if Pala.questTexto() then return Pala.questTexto(), "#ffd97a" end
   if Pala.cofreTexto() then return Pala.cofreTexto(), "#ffd97a" end
   if Pala.naveMC() then return "Na nave, segue o lider", "#8fc7ff" end
   if Pala.medindo() then return "Testando " .. bonito(cave), "#ffd97a" end
@@ -228,6 +229,7 @@ c.ir("Todas de PVP", "PVP", "Revidar PK")
 c = coluna(3, "NAVE E AMIGOS", "#7ab9ff", "#12243a")
 c.acao(function() local b = Pala.botoesUI["SOU O LIDER"] return b and b:getText() or "SOU O LIDER" end, aperta("SOU O LIDER"), "Clique no char que voce vai controlar. Os outros seguem")
 c.acao(function() return Pala.naveSolo() and "JUNTAR A NAVE" or "CADA UM NA SUA" end, function() Pala.naveCadaUm() end, "Sem nave: cada char caca a propria missao ou task. No PvP vao todos")
+c.acao(function() return Pala.questBotao() end, function() Pala.questClique() end, "Todas as naves, de todos os PCs ligados, vao ao templo, entram numa party so e seguem o seu Knight em fila. Voce dirige o Knight na mao. Clique de novo para acabar", nil, true)
 c.acao("CHAMAR OS MCs", aperta("CHAMAR MCs DE VOLTA"), "Todos voltam a seguir o lider")
 c.acao("COMBO NO ALVO", function() Pala.soltarCombo() end, "Todos soltam o golpe mais forte juntos")
 c.acao("LOGAR TODOS", aperta("LOGAR TODOS"), "Entra com os outros chars que ja estao na tela de login")

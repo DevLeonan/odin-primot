@@ -438,6 +438,7 @@ macro(1000, function()
     if o.zerar then cfg.limite = {} elseif o.n and o.pk then cfg.limite.por[o.pk:lower()] = { nome = o.pk, n = o.n, t = os.time() - (tonumber(o.ha) or 0) } end
     saveConfig()
   elseif o.acao == "atualizar" and Pala.atualizarAgora then Pala.atualizarAgora()
+  elseif o.acao == "quest" then Pala.questClique()
   elseif o.acao == "cofre" and Pala.cofreListar then if o.para then Pala.cofreConfigurar(tostring(o.para), o.de) end if o.agora then Pala.cofreMarcar("ordem") end Pala.cofreListar()
   elseif o.acao == "recusar" and Pala.huntRecusar then Pala.huntRecusar(tostring(o.hunt))
   elseif o.acao == "barrar" and Pala.huntBarrar then Pala.huntBarrar(tostring(o.hunt), tonumber(o.n) or 2)

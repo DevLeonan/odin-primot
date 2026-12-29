@@ -151,6 +151,7 @@ macro(500, function()
   elseif tarefa.depois == "cave" then
     tarefa = nil
     Pala.iniciarIda("piloto")
+  elseif tarefa.depois == "quest" then tarefa = nil CaveBot.setOff() -- quest.lua continua daqui
   elseif tarefa.depois == "boss" then tarefa = nil -- boss.lua continua daqui
   elseif tarefa.depois == "caca" then tarefa = nil -- cacar.lua decide para onde ir
   else

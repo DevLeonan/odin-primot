@@ -491,6 +491,7 @@ function Pala.comprarStamina()
   return true
 end
 macro(300, function()
+  if Pala.questAtiva() and not c then return end
   if not cfg.staminaAuto or not Pala.naveMC() then if Pala.naveMC() then c = nil elseif c and not Pala.voltando() then acabou() end return end
   if c or Pala.noTemplo() and precisa(stamina()) and (tenho() or not Pala.staminaLimite()) and now > (Pala.staminaFalhou or -1) and alavanca() then comprar() end
 end)

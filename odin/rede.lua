@@ -80,9 +80,20 @@ local function olhar(nome)
   if not e then if not p then return end e = novo(nome) end
   e.li = now
   if p then
+    local u = e.visto
+    if not u or u.x ~= p.x or u.y ~= p.y or u.z ~= p.z then
+      local reto = u and u.z == p.z and math.max(math.abs(p.x - u.x), math.abs(p.y - u.y)) <= 3
+      e.rumo = reto and { x = p.x > u.x and 1 or p.x < u.x and -1 or 0, y = p.y > u.y and 1 or p.y < u.y and -1 or 0 } or nil
+      e.visto, e.andouEm = copia(p), now
+    end
     andou(e, p)
     e.vi, e.hp = now, c:getHealthPercent()
     if now - e.ouvi > 45000 then e.pz, e.luta, e.mp = nil, nil, nil end
+  end
+  -- QUEST: ele correu para fora da minha tela e a posicao por mensagem so vem de 2 em 2 s. Ate la sigo na direcao em que ele ia, em vez de parar
+  if not p and e.rumo and Pala.questAtiva() and now - e.vi < 3000 and e.vi - e.andouEm < 700 and e.ouvi < e.vi and e.visto and e.visto.z == posz() then
+    local k = math.min(8, 1 + math.floor((now - e.vi) / 180))
+    e.pos = { x = e.visto.x + e.rumo.x * k, y = e.visto.y + e.rumo.y * k, z = e.visto.z }
   end
   -- alvo que ele marcou: so vale player com caveira, a nao ser que voce tenha liberado
   e.alvo = nil
@@ -315,6 +326,7 @@ function Pala.redeEnviar(velho)
     end end
   end
 end
+function Pala.redeMandarPara(nome) local m = R.on and R.plano and escreve(R.plano) if m then mandar("N", m, { para = nome, sempre = true, ttl = 20000 }) end end
 local enviado, enviadoEm = nil, -1e9
 macro(1000, function() -- os lideres repassam para a propria party, e quem manda repete de vez em quando para quem chegou depois
   local n, i, fora = minha()
@@ -354,6 +366,7 @@ end
 local dizChars = {} -- nome -> os outros chars que ele disse ter
 Pala.redePedido = nil -- alguem da party quer organizar e ainda nao foi aceito
 local function confia(nome)
+  if Pala.questConfia(nome) then return true end
   local m = Pala.quemManda and Pala.quemManda()
   if not m then return false end
   if m:lower() == nome:lower() then return true end
@@ -404,6 +417,7 @@ local function p3(s) local x, y, z = s:match("^(%d+),(%d+),(%d+)$") return x and
 local function ouvir(nome, tipo, s, privado)
   if tipo == "N" then return receberPlano(nome, s) end
   if tipo == "K" then return Pala.colaOuvir(nome, s) end
+  if tipo == "Q" then return privado and Pala.questOuvir(nome, s) end
   if tipo == "B" then return privado and Pala.cofreOuvir(nome, s) end
   if tipo == "V" or tipo == "X" then return privado and Pala.socorroOuvir(tipo, nome, s) end
   if tipo == "M" then -- os chars de quem manda: qualquer um deles pode repassar o plano

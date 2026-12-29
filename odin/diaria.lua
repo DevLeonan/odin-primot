@@ -164,7 +164,7 @@ local function lista()
   return l
 end
 local function podeRelogar()
-  if not cfg.diariaOn or not cfg.diariaRelogOn or aberta() then return false end
+  if not cfg.diariaOn or not cfg.diariaRelogOn or Pala.questAtiva() or aberta() then return false end
   local l, mem = lista(), gb.odinRelogs[player:getName()] or 0
   if #l >= POR_DIA or #l > 0 and hora() - l[#l] < ENTRE or hora() - mem < ENTRE then return false end
   if hppercent() <= 0 or not isInPz() or not Pala.noTemplo() or isInFight() then return false end

@@ -90,7 +90,7 @@ local function brigando()
   return L and (L.pvp or L.soc or type(L.caca) == "table") and true or false
 end
 local function livre()
-  if brigando() or Pala.bossando() or Pala.medindo() or Pala.explorando() or Pala.comprandoStamina() or Pala.recarregando or Pala.usando and #Pala.teclasDeAndar() > 0 then return false end
+  if Pala.questAtiva() or cfg.questId or brigando() or Pala.bossando() or Pala.medindo() or Pala.explorando() or Pala.comprandoStamina() or Pala.recarregando or Pala.usando and #Pala.teclasDeAndar() > 0 then return false end
   local v = Pala.viagem()
   if v and v ~= "cave" then return false end
   local L = Pala.naveMC() and Pala.naveLider()

@@ -725,6 +725,7 @@ end)
 
 -- player que VOCE marcou (ou o lider marcou): a mesma corrida, sem precisar de follow
 function Pala.correrAtras()
+  if Pala.questAtiva() then return end
   if not cfg.pvpCorrer or Pala.reforcoSai(player:getName()) or Pala.recuoSo() or foco or cfg.pvpKite or isInPz() or hppercent() <= cfg.hpCritico then return end
   local c = Pala.alvoDoLider() or g_game.getAttackingCreature() -- MC sem vaga para bater tambem corre junto, para trapar e jogar MW
   if not c or not c:isPlayer() or Pala.aliado(c) or not c:getPosition() or c:getPosition().z ~= posz() then return end
@@ -734,6 +735,7 @@ local naMao, tickEm = false, -1
 local function tick()
   if tickEm == now then return end
   tickEm = now
+  if Pala.questAtiva() then return end -- quest: ninguem sai da fila atras de player, e o Knight e dirigido na mao. Bater continua
   local c
   if foco then c = getPlayerByName(foco) if not valido(c) or hppercent() <= 0 then return end else c = Pala.correrAtras() end
   if not c and naMao then naMao = false cacava = CaveBot.isOn() voltarACaca() end

@@ -381,6 +381,7 @@ end
 -- caminho, em ordem), evitar (quadrados que nao pode pisar), mais (passo extra no fim, para entrar na escada sem parar), dono. Devolve false se nao tem caminho
 function Pala.liso(dest, op)
   op = op or {}
+  if op.dono == "alvo" and Pala.questAtiva() then return false end
   local prec = op.prec or 1
   if op.dono == "cave" or op.dono == "ida" or op.dono == "caca" then Pala.querIr = { x = dest.x, y = dest.y, z = dest.z, t = now } end -- nave.lua: os MCs saem da frente
   local p = olhar()

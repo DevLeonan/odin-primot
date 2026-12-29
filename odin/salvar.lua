@@ -31,7 +31,7 @@ local function lista() -- todos da nave na briga, eu junto: { nome, voc, hp, mp,
   return l
 end
 local function procurar()
-  if not cfg.salvarNave or not Pala.naveOn() or isInPz() or hppercent() <= 0 or not (Pala.emPvp or Pala.revidando()) or Pala.voltando() or Pala.reforcoSai(EU) or Pala.recuoSo() then return end
+  if not cfg.salvarNave or Pala.questAtiva() or not Pala.naveOn() or isInPz() or hppercent() <= 0 or not (Pala.emPvp or Pala.revidando()) or Pala.voltando() or Pala.reforcoSai(EU) or Pala.recuoSo() then return end
   local l, melhor, nota = lista(), nil, nil
   for _, x in ipairs(l) do
     local meu = quem and quem.nome == x.nome
