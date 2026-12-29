@@ -225,6 +225,7 @@ c.ir("Todas de PVP", "PVP", "Revidar PK")
 -- NAVE
 c = coluna(3, "NAVE E AMIGOS", "#7ab9ff", "#12243a")
 c.acao(function() local b = Pala.botoesUI["SOU O LIDER"] return b and b:getText() or "SOU O LIDER" end, aperta("SOU O LIDER"), "Clique no char que voce vai controlar. Os outros seguem")
+c.acao(function() return Pala.naveSolo() and "JUNTAR A NAVE" or "CADA UM NA SUA" end, function() Pala.naveCadaUm() end, "Sem nave: cada char caca a propria missao ou task. No PvP vao todos")
 c.acao("CHAMAR OS MCs", aperta("CHAMAR MCs DE VOLTA"), "Todos voltam a seguir o lider")
 c.acao("COMBO NO ALVO", function() Pala.soltarCombo() end, "Todos soltam o golpe mais forte juntos")
 c.acao("LOGAR TODOS", aperta("LOGAR TODOS"), "Entra com os outros chars que ja estao na tela de login")

@@ -36,11 +36,17 @@ function Pala.diariaLer(t)
   guardar(t)
   local d = D()
   local lista, a, b = t:match("atual:%s*(.-)%s*%[(%d+)%s*/%s*(%d+)%]")
+  local nova = not lista and l:find("nova miss", 1, true) ~= nil -- primeiro login do dia: "Nova missao diaria! Monstros: A, B. Quantidade: 10000. Recompensas: ..."
+  if nova then
+    lista, b = t:match("Monstros?:%s*(.-)%.%s*Quantidade:%s*(%d+)")
+    a = lista and "0" or nil
+  end
   if lista and #lista > 1 then
     local bichos = {}
     for n in lista:gmatch("[^,]+") do n = n:gsub("^%s+", ""):gsub("%s+$", ""):lower() if n ~= "" then bichos[#bichos + 1] = n end end
     local id = table.concat(bichos, ",") .. ":" .. b
     a, b = tonumber(a), tonumber(b)
+    if nova and d.id == id and hora() - (tonumber(d.em) or 0) < 72000 then return end -- a mesma linha, relida do chat: nao zera o que ja andou
     if d.id ~= id or d.feita and a < b then -- missao nova, ou a mesma recomecou em outro dia
       cfg.diaria = { id = id, bichos = bichos }
       d = cfg.diaria
@@ -83,7 +89,7 @@ local function lerChat()
       linhas = linhas + 1
       local b = type(t) == "string" and t:lower() or ""
       if #ditas < 15 and not b:find("[free]", 1, true) and (b:find("daily", 1, true) or b:find("task", 1, true) or b:find("miss", 1, true) or b:find("bem%-vindo") or b:find("welcome", 1, true)) then ditas[#ditas + 1] = t:sub(1, 220) end
-      if type(t) == "string" and t:find("Task: ?%[Daily Task%].*atual:") then achei = t end
+      if type(t) == "string" and (t:find("Task: ?%[Daily Task%].*atual:") or t:find("Task: ?%[Daily Task%] Nova miss.*Quantidade:")) then achei = t end
     end
   end
   if achei then Pala.diariaLer(achei) end

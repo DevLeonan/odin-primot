@@ -54,12 +54,16 @@ local function copia(p) return { x = p.x, y = p.y, z = p.z } end
 if cfg.naveN ~= 2 then cfg.naveN = 1 end
 local function divisao() local d = ler("divisao") return type(d) == "table" and d or nil end
 local function pendente() local d = divisao() return d ~= nil and d.id ~= cfg.naveDivId end
-local function dividida() local d = divisao() return d ~= nil and d.on == true and not pendente() and (not d.rede or d.lider[2] ~= "") and d or nil end
+-- CADA UM NA SUA (arquivo nave/solo.json: { on, id }): nenhuma nave. Cada char caca sozinho a propria missao ou task, e no PvP todos vao (socorro.lua)
+local function solo() local s = ler("solo") return type(s) == "table" and s.on == true and s or nil end
+function Pala.naveSolo() return solo() ~= nil end
+local function dividida() if solo() then return nil end local d = divisao() return d ~= nil and d.on == true and not pendente() and (not d.rede or d.lider[2] ~= "") and d or nil end
 local function juncao() local r = Pala.reforcoAtual() return r and r.para and r.fase == "chegou" and r or nil end
 local function veio(nome) local r = juncao() return r ~= nil and table.contains(r.vem or {}, nome) end
 local function minhaNave() local r = juncao() return r and table.contains(r.vem or {}, EU) and r.para or cfg.naveN end
 local function arqGrupo(x) return (x or minhaNave()) == 2 and "grupo2" or "grupo" end
-local G = ler(arqGrupo(cfg.naveN)) or { on = false }
+local function lerGrupo(arq) local s = solo() if s then return { on = false, id = "solo" .. tostring(s.id) } end return ler(arq) end
+local G = lerGrupo(arqGrupo(cfg.naveN)) or { on = false }
 local function souLider() return G.on and G.lider == EU end
 local function convidado() return veio(EU) or cfg.naveAceita and (pendente() and table.contains(G.membros or {}, EU) or not G.so or table.contains(G.so, EU)) end
 -- os MCs da nave e, numa briga com socorro, tambem quem veio ajudar
@@ -102,6 +106,7 @@ local function minhaPosicao() -- 1 = primeiro MC da nave
   return 999
 end
 local function mudarGrupo(campos)
+  if solo() then return end
   local arq = arqGrupo()
   G = ler(arq) or G
   for k, v in pairs(campos) do G[k] = v end
@@ -476,10 +481,10 @@ macro(200, function()
   vaga = { q = l, z = p.z, ate = now + 5000 }
   publicar()
 end)
-function Pala.navePublicar() if Pala.naveOn() or Pala.souReforco() then publicar() end end
-onAttackingCreatureChange(function() if Pala.naveOn() or Pala.souReforco() then schedule(1, publicar) end end) -- o alvo novo sai na hora
+function Pala.navePublicar() if Pala.naveOn() or Pala.souReforco() or Pala.naveSolo() then publicar() end end
+onAttackingCreatureChange(function() if Pala.naveOn() or Pala.souReforco() or Pala.naveSolo() then schedule(1, publicar) end end) -- o alvo novo sai na hora
 macro(100, function()
-  if not Pala.naveOn() and not Pala.souReforco() then return end
+  if not Pala.naveOn() and not Pala.souReforco() and not Pala.naveSolo() then return end
   local p, t = pos(), g_game.getAttackingCreature()
   local chave = (Pala.meuPk and Pala.meuPk() or "") .. (Pala.focoPk and Pala.focoPk() or "") .. p.x .. "," .. p.y .. "," .. p.z .. "," .. (t and t:getId() or 0) .. "," .. hppercent() .. "," .. n .. situacao
   if chave ~= ultimoTexto or now - publicado > 1000 then
@@ -898,6 +903,23 @@ local perguntou, brigaEm = -1e9, -1e9
 local comigo = {}
 macro(300, function() for _, n in ipairs(membros()) do local s = n ~= EU and vivo(n) if s and s.pos and perto(pos(), s.pos) <= 45 then comigo[n] = now end end end)
 local ESPERA_ESCOLHIDO = 8000
+-- cada um na sua: no mesmo player o servidor so aceita 2 dos meus. Quem ja esta em cima dele com a mesma briga entra na conta, e todos chegam no mesmo resultado
+function Pala.soloBato()
+  local alvo = Pala.focoPk() or Pala.pvpAtivo()
+  if not alvo then return true end
+  local function k(voc, runa) return voc == "ED" and runa and 1.5 or FORCA[voc] or 5 end
+  local c = Pala.cercoEstado and Pala.cercoEstado()
+  local l = { { n = EU, k = k(cfg.voc, c and c.r and c.r.pr), l = lvl() } }
+  for _, x in ipairs(conhecidos) do
+    local s = vivo(x.nome)
+    if s and (s.hp or 0) > 0 and not s.pz and not s.ret and s.pos and perto(pos(), s.pos) <= 12 and (s.foco == alvo or s.pvp == alvo) then
+      l[#l + 1] = { n = x.nome, k = k(s.voc, type(s.cerco) == "table" and s.cerco.r and s.cerco.r.pr), l = tonumber(s.lvl) or 0 }
+    end
+  end
+  table.sort(l, function(a, b) if a.k ~= b.k then return a.k < b.k end if a.l ~= b.l then return a.l > b.l end return a.n < b.n end)
+  for i = 1, math.min(MAX_ATACANDO, #l) do if l[i].n == EU then return true end end
+  return false
+end
 function Pala.souAtacante()
   if now - perguntou > 5000 then brigaEm = now end
   perguntou = now
@@ -905,6 +927,7 @@ function Pala.souAtacante()
   if r and r.fase ~= "chegou" then r = nil end
   local junto = r and r.para and r or nil -- socorro de uma nave inteira: todos ja estao em membros()
   if junto then r = nil end
+  if Pala.naveSolo() then return Pala.soloBato() end
   if not Pala.naveOn() and not (r and r.nome == EU) then return not Pala.foraDaBriga() end
   if Pala.foraDaBriga() then return false end
   local batem, l = G.batem or {}, {}
@@ -976,6 +999,14 @@ function Pala.alvoDoLider()
 end
 function Pala.naveEstados() -- so para quem e da nave: o char que caca sozinho nao tem nada a ver com a stamina, o PK ou a vida deles
   local l = {}
+  if Pala.naveSolo() then -- cada um na sua: so conta quem esta aqui comigo, na mesma briga
+    local alvo = Pala.pvpAtivo()
+    for _, x in ipairs(alvo and conhecidos or {}) do
+      local s = vivo(x.nome)
+      if s and s.pos and (s.pvp == alvo or s.foco == alvo) and perto(pos(), s.pos) <= 20 then l[#l + 1] = s end
+    end
+    return l
+  end
   local r = Pala.reforcoAtual()
   if r and (r.fase ~= "chegou" or r.para) then r = nil end -- nave inteira ajudando: ja vem em membros()
   if G.lider ~= EU and not table.contains(membros(), EU) and not (r and r.nome == EU) then return l end
@@ -1063,7 +1094,7 @@ local arqAntes = arqGrupo(cfg.naveN)
 function Pala.naveTrocouArquivo() arqAntes = arqGrupo() end
 macro(50, function()
   local arq = arqGrupo()
-  local novo = ler(arq)
+  local novo = lerGrupo(arq)
   if arq ~= arqAntes then -- entrei na briga da outra nave, ou voltei para a minha: so troca o time, a cacada continua guardada
     arqAntes = arq
     G = novo or { on = false }
@@ -1467,7 +1498,7 @@ local function aplicarDivisao(d)
   cfg.naveDivId, Pala.dividiuEm, esperaVelhos = d.id, now, nil
   Pala.redeAplicou()
   if d.rede and not d.de[EU] then -- fiquei fora das naves: sigo sozinho
-    G = ler(arqGrupo()) or { on = false }
+    G = lerGrupo(arqGrupo()) or { on = false }
     Pala.naveTrocouArquivo()
     Pala.refresh("naveAceita")
     Pala.aviso("Este char ficou FORA das naves da party.")
@@ -1478,7 +1509,7 @@ local function aplicarDivisao(d)
   local e = player:getShield()
   local mudei = d.on and lider ~= eraLider or eraN ~= cfg.naveN
   if mudei and e >= 3 and e <= 10 and not Pala.amigosParty() then g_game.partyLeave() end
-  G = ler(arqGrupo()) or { on = false }
+  G = lerGrupo(arqGrupo()) or { on = false }
   if d.on and lider == EU then
     mudarGrupo(ajustes())
     mudarGrupo({ on = true, lider = EU, follow = true, ataque = true, membros = {}, so = escolhidos(), div = d.id })
@@ -1542,6 +1573,36 @@ function Pala.naveDividir(on, de, reforco, todos)
   return true
 end
 function Pala.naveDivisao() return divisao(), pendente() end
+function Pala.naveCadaUm(on)
+  if on == nil then on = not Pala.naveSolo() end
+  escrever("solo", { on = on == true, id = os.time() .. "_" .. math.random(1, 99999) })
+  Pala.aviso(on and "CADA UM NA SUA: cada char vai para a propria missao ou task. No PvP vao todos." or "NAVE JUNTA: os MCs voltam a seguir o lider.", "ok")
+end
+macro(1000, function()
+  local s = ler("solo")
+  if type(s) ~= "table" or s.id == cfg.soloId or hppercent() <= 0 then return end
+  if not s.on and not cfg.soloAntes then cfg.soloId = s.id return end
+  if Pala.revidando() or Pala.pvpAtivo() or Pala.bossando() or Pala.cacaAtiva() or Pala.recarregando or #Pala.teclasDeAndar() > 0 then return end -- acaba o que esta fazendo
+  if s.on and G.on then return end -- o ciclo da nave ainda nao me soltou
+  cfg.soloId = s.id
+  if s.on then
+    cfg.soloAntes = { modoTask = cfg.modoTask == true, autoCave = cfg.autoCave == true }
+    cfg.modoTask, cfg.autoCave, cfg.afk, cfg.naveCacava = true, true, true, nil
+    if g_game.isFollowing() then g_game.cancelFollow() end
+    local e = player:getShield()
+    if e >= 3 and e <= 10 and not isInFight() then g_game.partyLeave() end -- a party divide a exp de quem esta longe
+    if Pala.escolherDeNovo then Pala.escolherDeNovo() end
+    if not Pala.cacando() then
+      cfg.querCacar = true
+      if Pala.noTemplo() then Pala.iniciarIda("cada um na sua") else Pala.voltarTemplo("cada um na sua", "cave") end
+    end
+  else
+    cfg.modoTask, cfg.autoCave, cfg.soloAntes = cfg.soloAntes.modoTask, cfg.soloAntes.autoCave, nil
+  end
+  for _, k in ipairs({ "modoTask", "autoCave", "afk" }) do Pala.refresh(k) end
+  Pala.arquivo("piloto.txt", s.on and "cada um na sua: missao ou task propria" or "nave junta de novo")
+  saveConfig()
+end)
 function Pala.naveTodos() return todosMeus() end
 
 -- ---------------------------------------------------------------- login em grupo: funciona com o bot parado, na lista de chars
@@ -1590,6 +1651,7 @@ Pala.titulo("Nave (seus MCs)", true)
 local quadro = Pala.texto("")
 local bLigar, bFollow, bAtaque
 local function ligar()
+  if Pala.naveSolo() then return Pala.naveCadaUm(false) end
   if souLider() then mudarGrupo({ on = false }) Pala.aviso("NAVE desligada.")
   else
     mudarGrupo(ajustes())
@@ -1644,6 +1706,12 @@ end)):setTooltip("Traz os chars que estao LIGADOS em Quem entra")
 
 Pala.titulo("Duas naves", true)
 local infoDiv = Pala.texto("")
+local bSolo = Pala.botao("CADA UM NA SUA: DESLIGADO", function() Pala.naveCadaUm() end)
+bSolo:setTooltip("Sem nave: cada char deste PC caca sozinho a propria missao diaria ou task. Quando um deles entra em PvP, os outros largam a hunt e vao ajudar")
+macro(700, function()
+  local t = "CADA UM NA SUA: " .. (Pala.naveSolo() and "LIGADO" or "DESLIGADO")
+  if bSolo:getText() ~= t then bSolo:setText(t) bSolo:setColor(Pala.naveSolo() and "#7fe08a" or "#ffffff") end
+end)
 local bDividir = Pala.botao("DIVIDIR EM 2 NAVES", function() local d = divisao() Pala.naveDividir(not (d and d.on)) end)
 local bTodos = Pala.botao("JUNTAR TODOS", function() Pala.naveDividir(false, nil, nil, true) end)
 bTodos:setTooltip("Uma nave so com todos os seus chars, inclusive quem cacava sozinho. Se um PK atacar, lutam 3: 2 batem e 1 ajuda. O outro so sai de perto")

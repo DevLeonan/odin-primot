@@ -420,7 +420,7 @@ macro(1000, function()
   if o.acao == "reload" and Pala.recarregando then Pala.recarregarSaindo = o.sair or Pala.recarregarSaindo return -- ja tem um esperando a hora certa
   elseif o.acao == "reload" then -- nunca no meio da luta: a cura para por um instante
     return Pala.recarregarSeguro(o.sair)
-  elseif o.acao == "estado" then estado()
+  elseif o.acao == "estado" then estado() elseif o.acao == "raiox" and Pala.raioX then Pala.raioX(o.n)
   elseif o.acao == "explorar" then
     if o.zerar then E.dados, E.mortes = {}, 0 end
     E.maxMortes = o.maxMortes
@@ -534,6 +534,7 @@ macro(1000, function()
     tabs:selectTab(tabs:getTab(o.nome))
   elseif o.acao == "jeito" then Pala.mudarJeito(o.jeito)
   elseif o.acao == "dividir" then Pala.naveDividir(o.on ~= false, o.de, o.reforco, o.todos)
+  elseif o.acao == "solo" then Pala.naveCadaUm(o.on ~= false)
   elseif o.acao == "nave" then Pala.naveAjustar(o)
   elseif o.acao == "cacar" then
     if Pala.naveMC() then return log("na nave: quem decide a hunt e o lider") end

@@ -117,6 +117,7 @@ local ABAS = {
     { nil, {
       { "c:Nave (seus MCs):1" },
       { "b:SOU O LIDER" },
+      { "b:CADA UM NA SUA: DESLIGADO" },
       { "b:COMBO AGORA" },
       { "b:Follow", par = "b:Ataque" },
       { "b:CHAMAR MCs DE VOLTA" },

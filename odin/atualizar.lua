@@ -31,10 +31,22 @@ local function vale(p)
   return PASTAS[pasta] == true and (ext == "lua" or ext == "otui" or ext == "ui" or ext == "cfg" or ext == "json")
 end
 local function http() return HTTP or modules.corelib and modules.corelib.HTTP end
+-- o client nunca apaga uma consulta respondida: cada uma segurava na memoria o bot inteiro daquele carregamento (29/12: 12 copias presas)
+pcall(function()
+  local ops, apagar = http().operations, {}
+  for id, o in pairs(ops) do if type(o) == "table" and type(o.url) == "string" and o.url:sub(1, #URL) == URL then apagar[#apagar + 1] = id end end
+  for _, id in ipairs(apagar) do ops[id] = nil end
+end)
 local function pegar(caminho, volta)
   local H = http()
   if not H or not H.get then return volta(nil, "este client nao tem HTTP") end
-  local ok, e = pcall(function() H.get(URL .. caminho:gsub(" ", "%%20"), function(d, erro) volta(type(d) == "string" and d or nil, erro) end) end)
+  local op -- o client guarda a consulta para sempre, e com ela o bot inteiro deste carregamento: apago assim que responde
+  local ok, e = pcall(function()
+    op = H.get(URL .. caminho:gsub(" ", "%%20"), function(d, erro)
+      if op and type(H.operations) == "table" then H.operations[op] = nil end
+      volta(type(d) == "string" and d or nil, erro)
+    end)
+  end)
   if not ok then volta(nil, tostring(e)) end
 end
 local function parar(t) passo = nil if t then anota(t) end end

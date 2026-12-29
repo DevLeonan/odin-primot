@@ -36,7 +36,14 @@ local function minhaNave() -- { nomes } so deste PC, o lider primeiro
   else l[1] = EU end
   return l
 end
-local function chefe() return minhaNave()[1] == EU end
+-- CADA UM NA SUA: na briga cada char fala por si, mas para os outros PCs a ficha continua sendo uma so, com todos os meus que estao no jogo
+local function minhaFicha()
+  if not Pala.naveSolo() then return minhaNave() end
+  local l = {}
+  for _, s in ipairs(Pala.naveTodos()) do if s.nome == EU or Pala.naveOnline(s.nome) then l[#l + 1] = s.nome end end
+  return l
+end
+local function chefe() return minhaFicha()[1] == EU end
 
 -- ---------------------------------------------------------------- ligados: nick que eu cadastrei -> { lider, l = { {n,v,l,m,p} }, hora }
 -- Fica em arquivo: vale para todos os chars deste PC e continua valendo depois de recarregar
@@ -77,7 +84,7 @@ local function ficha()
     local r = v and v.cerco and v.cerco.r or {}
     por[s.nome] = { voc = s.voc, lvl = s.lvl, mw = r.mw, pa = r.pa }
   end
-  local l, t = minhaNave(), {}
+  local l, t = minhaFicha(), {}
   for i, x in ipairs(l) do
     local s = por[x] or {}
     if i <= 7 then t[#t + 1] = x .. ":" .. (s.voc or "EK") .. ":" .. math.floor(tonumber(s.lvl) or 1) .. ":" .. ((tonumber(s.mw) or 0) > 0 and 1 or 0) .. ":" .. ((tonumber(s.pa) or 0) > 0 and 1 or 0) end
@@ -97,7 +104,7 @@ local listaAntes
 macro(3000, function()
   if not cfg.socorroNick or not cfg.amigos or now - carreguei < 15000 or hppercent() <= 0 then return end
   local sou = chefe()
-  local t = table.concat(minhaNave(), ",")
+  local t = table.concat(minhaFicha(), ",")
   if listaAntes and t ~= listaAntes then for k in pairs(disse) do disse[k] = math.min(disse[k], now - 400000) end end -- mudou quem esta na nave: conta logo
   listaAntes = t
   for _, n in ipairs(Pala.listaDe("amigos")) do
@@ -186,6 +193,7 @@ local MOTIVO = { vou = "esta indo ajudar", limite = "nao vai: ja morreu demais p
   parado = "nao vai: apertaram PARAR TUDO la", teclas = "nao vai: estao andando na mao la", brigando = "nao vai agora: tambem esta em PvP", rota = "nao vai: nao sabe o caminho", desligado = "nao vai" }
 local respondi = {}
 local function responder(de, pk, m, min)
+  if type(de) == "string" and Pala.meuChar(de) then return end -- char meu, neste PC: nao precisa de mensagem
   if not chefe() or type(de) ~= "string" then return end
   local k = de .. pk .. m
   if now - (respondi[k] or -1e9) < 60000 then return end
@@ -239,6 +247,25 @@ macro(400, function()
   if os.time() - (tonumber(t.hora) or 0) <= 5 and type(t.m) == "string" and type(t.de) == "string" and (Pala.ehAmigo(t.de) or Pala.socorroTem(t.de)) then receberChamado(t.de, t.m) end
 end)
 
+-- CADA UM NA SUA: os chars deste PC chamam uns aos outros por arquivo, sem gastar mensagem do servidor
+local function arqSolo(n) return BASE .. "solo_x_" .. n:gsub("[^%w]", "_") .. ".json" end
+local soloVi, soloGravei = {}, -1e9
+local function soloDizer(m, ja) -- m = a mesma mensagem que vai para os outros PCs
+  if not Pala.naveSolo() or not ja and now - soloGravei < 1000 then return end
+  soloGravei = now
+  gravarArq(arqSolo(EU), { de = EU, m = m, hora = os.time(), id = os.time() .. "_" .. math.random(1, 99999) })
+end
+macro(400, function()
+  if not cfg.socorroNick or not Pala.naveSolo() then return end
+  for _, s in ipairs(Pala.meusChars()) do
+    local t = s.nome ~= EU and lerArq(arqSolo(s.nome))
+    if t and t.id ~= soloVi[s.nome] then
+      soloVi[s.nome] = t.id
+      if os.time() - (tonumber(t.hora) or 0) <= 5 and type(t.m) == "string" and t.de == s.nome then receberChamado(t.de, t.m) end
+    end
+  end
+end)
+
 -- ---------------------------------------------------------------- chamar: qualquer PvP ativo na minha nave
 local semRota = -1e9
 local function huntDaBriga(onde) -- a hunt da nave, se a briga e nela; se fui pego no caminho ou cacando alguem, a hunt de onde a briga esta
@@ -274,6 +301,7 @@ local function morreu(n)
   if chamado and chamado.pk == n then chamado.fim, chamado.morto = true, true end
   if not avisados and not indo then return end
   contei[n] = now
+  soloDizer("+" .. n, true)
   for quem, a in pairs(ligados()) do if (valido(quem, a) and indo or valido(quem, a, 57600) and chamei[a.lider]) then Pala.partyMandar("X", "+" .. n, { para = a.lider, urgente = true, sempre = true, ttl = 8000 }) end end
   chamei, avisados = {}, false
 end
@@ -298,6 +326,7 @@ macro(500, function()
   if not pk or Pala.protegido(pk) or not onde then
     if avisados and now - avisados > 9000 then
       avisados = false
+      soloDizer("-", true)
       for lider in pairs(chamei) do Pala.partyMandar("X", "-", { para = lider, ttl = 8000 }) end
       chamei = {}
     end
@@ -308,6 +337,7 @@ macro(500, function()
   local q = c and c:getPosition() or v and v.nome == pk and v.idade < 8000 and v or onde
   avisados = now
   local h = huntDaBriga(onde)
+  soloDizer(pk .. ";" .. q3(onde) .. ";" .. math.floor(q.x) .. "," .. math.floor(q.y) .. "," .. q.z .. ";" .. math.floor(hp) .. ";" .. h .. (marca and ";" .. marca or ""))
   local paraQuem = {}
   for _, l in ipairs(Pala.socorroChamaveis()) do if not Pala.redePlanoTem(l) then paraQuem[#paraQuem + 1] = l end end
   table.sort(paraQuem)
@@ -434,6 +464,10 @@ end
 function Pala.socorroAjudando() return quemAjudo() ~= nil end
 local function genteDe(nome)
   local l = {}
+  if Pala.naveSolo() and (nome == nil or Pala.meuChar(nome)) then
+    for _, s in ipairs(Pala.meusChars()) do if s.nome ~= EU then l[#l + 1] = s.nome end end
+    if nome then return l end
+  end
   for quem, a in pairs(ligados()) do
     if valido(quem, a, 57600) then
       local e = nome == nil or quem == nome
@@ -468,7 +502,7 @@ macro(250, function()
   if cfg.socParty and membro and not Pala.naveOn() and (not isInFight() or isInPz()) and now - (Pala.saiuParty or -1e9) > 3000 then Pala.saiuParty = now return g_game.partyLeave() end
   -- estou na briga: convida rapido todo mundo que veio ajudar
   if pvpDaNave() then pvpEm = now end
-  if membro or now - pvpEm > 30000 or not chefe() then return end
+  if membro or now - pvpEm > 30000 or not Pala.naveSolo() and not chefe() then return end
   for _, n in ipairs(genteDe()) do
     local c = getPlayerByName(n)
     if c and c:getShield() == 0 and not c:isPartyMember() and now - (Pala.convidou or -1e9) > 300 then Pala.convidou = now return g_game.partyInvite(c:getId()) end
