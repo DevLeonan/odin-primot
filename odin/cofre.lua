@@ -63,7 +63,23 @@ local function troco() -- o que dou em troca: o mais barato, e a menor pilha
       end
     end
   end
+  -- 30/12: o Knight nao tinha gold, comida nem frasco, e o servidor so troca com um item de CADA lado: nenhum trade saia. Agora, sem nada barato, ele da
+  -- UMA boss coin e recebe a pilha inteira. Essa uma fica com o char que passou e volta na proxima vez: nada sai dos seus chars
+  if not m then
+    for _, b in ipairs(Pala.bpsAbertas()) do
+      for _, x in ipairs(b.c:getItems()) do if x:getId() == COIN and (not m or x:getCount() < m:getCount()) then m, bp = x, b.c end end
+    end
+  end
   return m, bp
+end
+-- duas pilhas pequenas: junta antes, para passar tudo num trade so. true = mexi, espera
+local function juntar()
+  local l = {}
+  for _, b in ipairs(Pala.bpsAbertas()) do for i, x in ipairs(b.c:getItems()) do if x:getId() == COIN and x:getCount() < 100 then l[#l + 1] = { x = x, c = b.c, i = i, n = x:getCount() } end end end
+  table.sort(l, function(a, b) return a.n < b.n end)
+  if #l < 2 or l[1].n + l[2].n > 100 then return false end
+  g_game.move(l[1].x, l[2].c:getSlotPosition(l[2].i - 1), l[1].n)
+  return true
 end
 
 -- ---------------------------------------------------------------- sessao
@@ -167,9 +183,15 @@ local function conferir() -- os dois lados chegaram: so aceita com tudo certo
   if S.papel == "da" then
     if not soIsto(T.own, COIN) then return recusar("o que ofereci nao e so boss coin") end
   else
-    if not soIsto(T.own, TROCO) then return recusar("o que ofereci nao e item barato") end
+    local umaCoin = soIsto(T.own, COIN) and quantosNele(T.own) == 1
+    if not soIsto(T.own, TROCO) and not umaCoin then return recusar("o que ofereci nao e item barato") end
     if not soIsto(T.outro, COIN) then return recusar(S.com .. " nao pos so boss coin") end
-    T.n = quantosNele(T.outro)
+    T.n, T.dei = quantosNele(T.outro), umaCoin and 1 or 0
+    if T.n <= T.dei then return recusar("ele so pos " .. T.n .. " boss coin") end
+  end
+  if S.papel == "da" then
+    T.rec = soIsto(T.outro, COIN) and quantosNele(T.outro) or 0
+    if T.rec >= quantosNele(T.own) then return recusar("troca de " .. quantosNele(T.own) .. " por " .. T.rec .. " boss coin") end
   end
   T.aceitei = now
   schedule(500, function() if T and T.aceitei and not T.fim and S then g_game.acceptTrade() end end)
@@ -186,12 +208,17 @@ local function propor()
   local c = visivel()
   if not c then return end
   local it, bp
-  if S.papel == "da" then it = pilha() else it, bp = troco() end
+  if S.papel == "da" then
+    if (S.juntei or 0) < 6 and juntar() then S.juntei, S.espera = (S.juntei or 0) + 1, now + 900 return end
+    it = pilha()
+    if it and it:getCount() < 2 then return end
+  else it, bp = troco() end
   -- o trade leva a pilha inteira: separa UM so, senao o gold do Knight ia embora na primeira troca e faltava nas outras
   if S.papel == "recebe" and it and it:getCount() > 1 and (S.dividi or 0) < 3 and bp:getItemsCount() < bp:getCapacity() then
     S.dividi, S.espera = (S.dividi or 0) + 1, now + 900
     return g_game.move(it, bp:getSlotPosition(bp:getItemsCount()), 1)
   end
+  if S.papel == "recebe" and it and it:getId() == COIN and it:getCount() > 1 then it = nil end -- a pilha de boss coin nunca vai como troco
   if not it then
     if S.papel == "recebe" then
       S.semTroco = S.semTroco or now
@@ -208,11 +235,11 @@ local function propor()
 end
 local function resultado() -- a janela fechou: conta a mochila
   local n, d = quantas(), T.antes
-  local certo = S.papel == "da" and n <= d - T.n or S.papel == "recebe" and n >= d + T.n and T.aceitei ~= nil
+  local certo = S.papel == "da" and n <= d - T.n + (T.rec or 0) or S.papel == "recebe" and n >= d + T.n - (T.dei or 0) and T.aceitei ~= nil
   if not certo and now - T.fim < 2500 then return end
   if certo then
-    S.passei, S.falhas, S.dividi = S.passei + T.n, 0, 0
-    anota((S.papel == "da" and "PASSEI " .. T.n .. " boss coins para " or "RECEBI " .. T.n .. " boss coins de ") .. S.com .. " (tinha " .. d .. ", agora " .. n .. ")")
+    S.passei, S.falhas, S.dividi, S.juntei = S.passei + T.n - (T.rec or 0) - (T.dei or 0), 0, 0, 0
+    anota((S.papel == "da" and "PASSEI " .. T.n - (T.rec or 0) .. " boss coins para " or "RECEBI " .. T.n - (T.dei or 0) .. " boss coins de ") .. S.com .. " (tinha " .. d .. ", agora " .. n .. ")")
     S.ult = now
   else
     if not T.recusei then S.falhas = S.falhas + 1 end
@@ -240,7 +267,7 @@ local function negociar(o)
   propor()
 end
 
-local function procurar() return (Pala.bpsBusca("cofre", function(c) for _, x in ipairs(c:getItems()) do if x:getId() == COIN then return true end end end)) end
+local function procurar() return (Pala.bpsBusca("cofre", function(c) for _, x in ipairs(c:getItems()) do if x:getId() == COIN and x:getCount() > 1 then return true end end end)) end -- uma so e o troco que ficou
 local procurei = 0
 -- ---------------------------------------------------------------- quem da
 local function passo_da()
@@ -259,7 +286,7 @@ local function passo_da()
     if now - S.sumiu > 20000 and not T then largar(S.com .. " nao esta mais esperando") proxima = now + 600000 end
     if not T then return end
   else S.sumiu = nil end
-  if not T and not pilha() then
+  if not T and quantas() < 2 then
     -- nenhuma a vista: abre todas as BPs antes de dizer que acabou
     local r = procurar()
     if r == "procurando" or r == "achei" or now < (S.espera or 0) then return end
@@ -321,16 +348,16 @@ macro(300, function()
   end
   if now < 0 or not livre() then return end
   local p, longe = pedinte()
-  if p and now > avisouTroco + 120000 then anota("vou receber boss coins de " .. p) return comecar("recebe", p, longe, "vou") end
+  if p and (now > avisouTroco + 900000 or troco() ~= nil) then anota("vou receber boss coins de " .. p) return comecar("recebe", p, longe, "vou") end
   if naveTroca() then return comecar("guia", nil, nil, "vou") end
   if now < proxima then return end
   local d, l = destino()
   if not d then return end
   if not cfg.cofrePend then
-    if Pala.noTemplo() and quantas() > 0 then cfg.cofrePend = "tinha na mochila" else proxima = now + 5000 return end
+    if Pala.noTemplo() and quantas() > 1 then cfg.cofrePend = "tinha na mochila" else proxima = now + 5000 return end
   end
   if not l and not Pala.naveVivo(d) then proxima = now + 30000 return end -- quem guarda nao esta no jogo
-  if quantas() == 0 then -- nenhuma a vista: abre as BPs de dentro ANTES de tirar alguem da hunt
+  if quantas() < 2 then -- nenhuma a vista: abre as BPs de dentro ANTES de tirar alguem da hunt
     local r = procurar()
     if r == "procurando" then return end
     if r ~= "achei" then
