@@ -419,6 +419,7 @@ local seq, ultimoTexto, publicado = 0, nil, 0
 local PASSO = { [0] = { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 }, { 1, -1 }, { 1, 1 }, { -1, 1 }, { -1, -1 } }
 local vaga -- lider: quadrados por onde eu preciso passar e tem MC meu em cima
 local situacao = ""
+function Pala.naveSit() return situacao end
 -- rastro do lider: um ponto a cada 8 sqm. O MC que ficou longe segue por aqui, em vez de o lider parar para esperar
 local rastro, rastroN = {}, 0
 macro(150, function()
@@ -434,7 +435,7 @@ local function publicar()
   local t = Pala.alvoMarcado() or g_game.getAttackingCreature()
   local p = pos()
   escrever(arqDe(EU), { ret = Pala.reforcoSai(EU) or nil, vaga = vaga and vaga.q or nil, mudo = Pala.caladoPeloServidor() or nil, seq = seq, nome = EU, pos = copia(p), hp = hppercent(), mp = manapercent(), lvl = lvl(), voc = cfg.voc, pz = isInPz(), luta = isInFight(), volta = Pala.voltando() or nil, am = cfg.amigos or nil, semBless = Pala.semBless, bl = Pala.blessEstado(), loot = souLider() and cfg.lootHunt and { hunt = cfg.lootHunt, itens = cfg.lootLista or {} } or nil, folego = hp() + (Pala.voc().mago and hasManaShield() and mana() or 0), mortes = Pala.naveMortes, lim = Pala.limiteLista(), mb = Pala.morteBicho(), boss = Pala.bossEstado(),
-    ras = souLider() and rastro or nil, vai = souLider() and cfg.huntJeito == "correndo" and CaveBot.isOn() and Pala.destinoPasso() or nil, gs = math.floor(Pala.goldSessao()), alvo = t and { id = t:getId(), nome = t:getName(), player = t:isPlayer() } or nil, trans = trans, sit = situacao, soc = Pala.socorroEstado(), cof = Pala.cofreEstado(), rv = cfg.revide or nil, pvp = Pala.pvpAtivo(), ab = Pala.abriPk(), pk = Pala.meuPk and Pala.meuPk() or nil, foco = Pala.focoPk and Pala.focoPk() or nil, pkV = Pala.pkVisto and Pala.pkVisto() or nil, escudo = player:getShield(), fuga = Pala.alvoFugindo() or nil, cz = cfg.cercoPvp or nil, caca = Pala.cacaEstado(), lt = Pala.lutaEstado and Pala.lutaEstado() or nil, stam = (Pala.staminaFalhou or -1) < now and stamina() or nil, stp = Pala.staminaEstoque and Pala.staminaEstoque() or nil, stlim = Pala.staminaLimite and Pala.staminaLimite() or nil, naoPk = Pala.naoPk and Pala.naoPk() or nil, cerco = Pala.cercoEstado and Pala.cercoEstado() or nil,
+    ras = souLider() and rastro or nil, vai = souLider() and cfg.huntJeito == "correndo" and CaveBot.isOn() and Pala.destinoPasso() or nil, gs = math.floor(Pala.goldSessao()), alvo = t and { id = t:getId(), nome = t:getName(), player = t:isPlayer() } or nil, trans = trans, sit = situacao, portas = Pala.portasEstado(), rec = Pala.recompensaFalta(), soc = Pala.socorroEstado(), cof = Pala.cofreEstado(), rv = cfg.revide or nil, pvp = Pala.pvpAtivo(), ab = Pala.abriPk(), pk = Pala.meuPk and Pala.meuPk() or nil, foco = Pala.focoPk and Pala.focoPk() or nil, pkV = Pala.pkVisto and Pala.pkVisto() or nil, escudo = player:getShield(), fuga = Pala.alvoFugindo() or nil, cz = cfg.cercoPvp or nil, caca = Pala.cacaEstado(), lt = Pala.lutaEstado and Pala.lutaEstado() or nil, stam = (Pala.staminaFalhou or -1) < now and stamina() or nil, stp = Pala.staminaEstoque and Pala.staminaEstoque() or nil, stlim = Pala.staminaLimite and Pala.staminaLimite() or nil, naoPk = Pala.naoPk and Pala.naoPk() or nil, cerco = Pala.cercoEstado and Pala.cercoEstado() or nil,
     cave = CaveBot.isOn() and storage._configs.cavebot_configs.selected or nil })
 end
 -- gold que a nave INTEIRA ganhou: cada corpo cai para quem bateu mais, entao o gold so do lider engana na hora de escolher a hunt
@@ -693,6 +694,15 @@ quemSigo = function()
     if nome == EU then break end
     if vivo(nome) then antes = nome end
   end
+  if antes ~= G.lider and Pala.questAtiva() then -- quest: o da frente que eu VEJO. Nao vejo ninguem: vai pelo caminho do lider, que e o certo
+    local v
+    for _, nome in ipairs(G.membros or {}) do
+      if nome == EU then break end
+      if vivo(nome) and getPlayerByName(nome) then v = nome end
+    end
+    if not v then return G.lider end
+    antes = v
+  end
   -- corredor de 1 sqm: entrei na frente de quem eu sigo e ele nao consegue passar por mim. Abro caminho indo atras do lider
   if antes ~= G.lider and now - cedeuEm > 5000 then
     local a, l, p = vivo(antes), vivo(G.lider), pos()
@@ -768,7 +778,10 @@ local function seguir()
     elseif ultimoPos and p.z ~= ultimoPos.z and p.z ~= L.pos.z and #trans > 0 and trans[#trans].para.z == p.z and not trans[#trans].fala then
       local certo = false
       for _, x in ipairs(L.trans or {}) do certo = certo or perto(p, x.para) <= 4 end
-      if not certo then
+      local u = trans[#trans]
+      if not certo and math.max(math.abs(u.para.x - u.de.x), math.abs(u.para.y - u.de.y)) > 3 then
+        feito, alvoT, tentativa = {}, nil, 0 -- pisei sem querer num teleporte (o da volta fica do lado da chegada): nao e escada para procurar o degrau. Refaz as passagens do lider a partir daqui
+      elseif not certo then
         caiu = { t = trans[#trans], n = 0 }
         Pala.arquivo("piloto.txt", "nave: cai no andar errado em " .. p.x .. "," .. p.y .. "," .. p.z)
       end
@@ -799,6 +812,16 @@ local function seguir()
   if caiu and p.z == L.pos.z then caiu = nil end
   if caiu and voltarDaQueda() then return end
 
+  if p.z == L.pos.z and d >= 2 and d <= 14 then -- portas.lua: porta fechada no meio
+    local q = Pala.portaNoCaminho(L, lid)
+    if q then
+      situacao = "abrindo a porta"
+      if g_game.isFollowing() then g_game.cancelFollow() end
+      q = Pala.abrirPorta(q, G.membros)
+      if q and now - ordem >= 200 then ordem = now andar(q, 1) end
+      return
+    end
+  end
   -- mesmo andar e com caminho: vai direto
   local atalho -- o lider usou um portal: passar por ele tambem, se for mais perto que ir andando
   if d > 12 and p.z == L.pos.z then -- pode estar a milhares de sqm: o andar dos teleports e a hydra sao o mesmo andar
@@ -812,7 +835,9 @@ local function seguir()
   if not atalho and p.z == L.pos.z and d > dist and (d > 60 or not temCaminho(rumo)) and not (d > 150 and passagem(L, nome)) then migalha = noRastro(L, p) end -- longe assim e outra parte do mapa: o rastro daqui so faz ir e voltar
   if not atalho and (migalha or d <= 60 and (d <= dist or temCaminho(rumo))) then
     alvoT, tentativa = nil, 0
-    for _, t in ipairs(L.trans or {}) do if d <= 60 and t.para.z == p.z and perto(p, t.para) <= 150 then feito[nome] = math.max(feito[nome] or 0, t.n) end end
+    -- so da a passagem por feita com o caminho medido AGORA ate ele: com uma medida velha o char achava que ja tinha passado e ficava perdido do lado de ca
+    local certo = d <= dist or caminho.ok and caminho.p and perto(caminho.p, L.pos) <= 1 and perto(caminho.meu, p) <= 3
+    for _, t in ipairs(certo and L.trans or {}) do if d <= 60 and t.para.z == p.z and perto(p, t.para) <= 150 then feito[nome] = math.max(feito[nome] or 0, t.n) end end
     situacao = d <= dist + 1 and "junto" or "a " .. d .. " sqm"
     if d <= dist then return end
     local c = getCreatureByName(nome)
@@ -1204,6 +1229,7 @@ macro(50, function()
   if Pala.exetaIndo() then situacao = "EXETA no mago" return end
   if Pala.correrAtras() then situacao = "NO ALVO" if g_game.isFollowing() then g_game.cancelFollow() end return end
   if Pala.comprandoStamina() then situacao = "comprando stamina" return end
+  if Pala.recompensaAnda() then situacao = "RECOMPENSA DIARIA" if g_game.isFollowing() then g_game.cancelFollow() end return end
   if Pala.cofreAnda() then situacao = Pala.cofreTexto() if g_game.isFollowing() then g_game.cancelFollow() end return end
   if G.follow and minhaPosicao() <= (G.qSegue or 20) then seguir() else situacao = G.follow and "sem seguir" or "follow desligado" end
 end)

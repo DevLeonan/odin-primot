@@ -71,7 +71,7 @@ local files = {
   "odin/nucleo", "odin/passos", "odin/vocacoes", "odin/tema", "odin/estilo", "odin/efeitos", "odin/inicio",
   "odin/cura", "odin/ataque", "odin/corrida", "odin/equipamento",
   "odin/bps", "odin/mochila", "odin/utilidades", "odin/bless", "odin/reset", "odin/relatorio", "odin/limite",
-  "odin/afk", "odin/hunts", "odin/piloto", "odin/pvp", "odin/ring", "odin/rede", "odin/nave", "odin/loot", "odin/explorar", "odin/atualizar", "odin/medir",
+  "odin/afk", "odin/hunts", "odin/piloto", "odin/pvp", "odin/ring", "odin/rede", "odin/portas", "odin/nave", "odin/loot", "odin/explorar", "odin/atualizar", "odin/medir",
   -- modulos originais do primot-bot
   "vBot/main", "vBot/items",
   "vBot/new_cavebot_lib", "vBot/configs", "vBot/extras", "vBot/cavebot",
@@ -81,7 +81,7 @@ local files = {
   "vBot/spy_level", "vBot/supplies", "vBot/npc_talk",
   "vBot/playerlist", "vBot/new_healer", "vBot/auto_follow",
   "vBot/visual_alive", "vBot/combo_leader", "vBot/cavebot_control_panel",
-  "odin/stamina", "odin/aliados", "odin/amigos", "odin/revide", "odin/contas", "odin/rivais", "odin/placar", "odin/seta", "odin/cacar", "odin/cerco", "odin/reforco", "odin/salvar", "odin/ritmo", "odin/rota", "odin/exeta", "odin/tasks", "odin/diaria", "odin/party", "odin/socorro", "odin/cofre", "odin/quest", "odin/pedir", "odin/boss",
+  "odin/stamina", "odin/aliados", "odin/amigos", "odin/revide", "odin/contas", "odin/rivais", "odin/placar", "odin/seta", "odin/cacar", "odin/cerco", "odin/reforco", "odin/salvar", "odin/ritmo", "odin/rota", "odin/exeta", "odin/tasks", "odin/diaria", "odin/party", "odin/socorro", "odin/cofre", "odin/recompensa", "odin/quest", "odin/pedir", "odin/boss",
   -- precisa ser o ultimo: coloca a trava do castle em todos os macros
   "odin/painel", "odin/cartoes", "odin/menu", "odin/tabela", "odin/client", "odin/cenas", "odin/castle", "odin/vigia", "odin/memoria",
   -- por fim, arruma as abas
@@ -90,9 +90,9 @@ local files = {
 -- CAIXA-PRETA: se o client fechar sozinho, chars/<Char>/abrindo.txt mostra em que parte ele estava. Aberto ha 30 s = "ok".
 -- MODO SEGURO: fechou no meio de uma parte visual, ou 3 vezes logo depois de abrir: abre sem o visual (cura, ataque, hunt e PvP continuam).
 -- Vale ate a proxima versao do ODIN, ou ate apagar o abrindo.txt
-local VERSAO = "30-12-a"
+local VERSAO = "30-12-b"
 OdinVersao = VERSAO
-OdinN = 48 -- sobe 1 a cada versao publicada: atualizar.lua compara por aqui
+OdinN = 49 -- sobe 1 a cada versao publicada: atualizar.lua compara por aqui
 local MARCA = OdinPasta .. "/abrindo.txt"
 local VISUAL = { ["odin/client"] = true, ["odin/cenas"] = true, ["odin/placar"] = true, ["odin/seta"] = true, ["odin/tabela"] = true, ["vBot/visual_alive"] = true }
 local fase, vezes, pulos = "ok", 0, {}

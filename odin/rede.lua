@@ -214,7 +214,8 @@ local function minha() -- a nave em que eu estou agora, e se tem gente de outro 
   return n, i, fora, depois, vejo
 end
 local antes = { t = -1e9, flags = "", mortes = 0 }
-local ultT = nil
+local ultT, ultimas = nil, {}
+local function aqui() local p = pos() return "|@" .. p.x .. "," .. p.y .. "," .. p.z end
 macro(250, function()
   local n, i, fora, _, vejo = minha()
   if not n or not fora then return end
@@ -223,11 +224,16 @@ macro(250, function()
   local passou = now - antes.t
   local mudou = flags ~= antes.flags or (Pala.naveMortes or 0) ~= antes.mortes
   local longe = not antes.p or antes.p.z ~= p.z or getDistanceBetween(antes.p, p) >= 6
-  if mudou and passou >= 2500 or not vejo and longe and passou >= ((i == 1 or Pala.questAtiva()) and 2000 or 3500) or passou >= (vejo and 20000 or 8000) then
+  if mudou and passou >= 2500 or not vejo and longe and passou >= ((i == 1 or Pala.questAtiva()) and 2000 or 3500) or passou >= (vejo and 20000 or Pala.questAtiva() and 5000 or 8000) then
     antes = { t = now, flags = flags, mortes = Pala.naveMortes or 0, p = copia(p) }
+    -- quest: a passagem repetida vai JUNTO com a posicao, no lugar dela. Em mensagens separadas a repeticao gastava a cota e a posicao do lider atrasava 10 s
+    if ultT and not vejo and Pala.questAtiva() and ultT.vezes < 3 and now - ultT.t0 < 25000 and not flags:find("m") then
+      ultT.vezes = ultT.vezes + 1
+      return mandar("T", ultT.m .. aqui(), { ttl = 6000 })
+    end
     mandar("E", p.x .. "," .. p.y .. "," .. p.z .. " " .. hppercent() .. " " .. manapercent() .. " " .. antes.mortes .. " " .. flags)
   end
-  if ultT and not vejo and ultT.vezes < (Pala.questAtiva() and 4 or 2) and now - ultT.t > (Pala.questAtiva() and 4000 or 6000) then ultT.vezes, ultT.t = ultT.vezes + 1, now mandar("T", ultT.m, { sempre = true, ttl = 15000, urgente = true }) end -- repete: se a primeira se perdeu, quem me segue ficaria para tras
+  if ultT and not vejo and not Pala.questAtiva() and ultT.vezes < 2 and now - ultT.t > 6000 then ultT.vezes, ultT.t = ultT.vezes + 1, now mandar("T", ultT.m, { ttl = 15000 }) end -- repete: se a primeira se perdeu, quem me segue ficaria para tras
 end)
 -- passei por escada, buraco, portal ou comando: quem vem atras precisa repetir
 function Pala.redePassei(t)
@@ -236,8 +242,18 @@ function Pala.redePassei(t)
   local function q(p) return p.x .. "," .. p.y .. "," .. p.z end
   local uso = t.uso and t.uso.pos and (t.uso.id .. "," .. q(t.uso.pos) .. "," .. (t.uso.com and 1 or 0)) or "-"
   local m = t.n .. ";" .. q(t.de) .. ";" .. q(t.para) .. ";" .. t.dir .. ";" .. (t.pz and 1 or 0) .. (t.pzPara and 1 or 0) .. ";" .. uso .. ";" .. (t.fala or "-")
-  ultT = { m = m, t = now, vezes = 0 }
-  mandar("T", m, { sempre = true, ttl = 20000, urgente = true }) -- 30/12: no fim da fila de mensagens, cada teleporte da quest custava 20 s para quem estava em outro PC
+  -- subiu uma escada e logo desceu outra: as passagens chegavam fora de ordem, uma por mensagem, e quem vinha atras voltava. Agora vao juntas, a mais nova primeiro
+  table.insert(ultimas, 1, { m = m, t = now })
+  while #ultimas > 4 or #ultimas > 1 and now - ultimas[#ultimas].t > 60000 do table.remove(ultimas) end
+  m = ultimas[1].m
+  for k = 2, #ultimas do if #m + #ultimas[k].m < 215 then m = m .. "|" .. ultimas[k].m end end
+  ultT = { m = m, t = now, t0 = now, vezes = 0 }
+  mandar("T", m .. aqui(), { ttl = 20000, urgente = true }) -- 30/12: no fim da fila de mensagens, cada teleporte da quest custava 20 s para quem estava em outro PC
+end
+-- abri uma porta: quem vem atras em outro PC abre a mesma
+function Pala.redePorta(p)
+  local n, _, fora, depois = minha()
+  if n and fora and depois then mandar("D", p.x .. "," .. p.y .. "," .. p.z, { sempre = true, ttl = 15000, urgente = true }) end
 end
 -- lider: alvo e hunt
 local alvoDito, caveDita, caveEm = 0, nil, -1e9
@@ -448,6 +464,11 @@ local function ouvir(nome, tipo, s, privado)
     e.mp, e.mortes = tonumber(mp), tonumber(m)
     e.pz, e.luta, e.volta, e.semBless = f:find("z") ~= nil, f:find("l") ~= nil, f:find("v") and true or nil, f:find("s") and true or nil
     if f:find("m") then e.hp = 0 end
+  elseif tipo == "T" and s:find("|", 1, true) then
+    local l, q = {}, nil
+    for x in s:gmatch("[^|]+") do if x:sub(1, 1) == "@" then q = p3(x:sub(2)) else table.insert(l, 1, x) end end
+    for i, x in ipairs(l) do if i <= 4 then ouvir(nome, "T", x, privado) end end -- da mais velha para a mais nova
+    if q then e.ouvi = now if now - e.vi > 300 then andou(e, q) end end
   elseif tipo == "T" then
     local n, de, para, dir, z, uso, fala = s:match("^(%d+);([%d,]+);([%d,]+);(%d+);(%d%d);([^;]+);(.+)$")
     de, para = de and p3(de), para and p3(para)
@@ -458,10 +479,18 @@ local function ouvir(nome, tipo, s, privado)
     local id, ux, uy, uz, com = uso:match("^(%d+),(%d+),(%d+),(%d+),([01])$")
     if fala:sub(1, 1) == "!" and not fala:lower():find("^!templo") then fala = "-" end -- nenhum outro comando e repetido por ordem de fora
     if fala ~= "-" and fala:sub(1, 1) ~= "!" and not fala:lower():find("^exani") then fala = "-" end
+    local novaMesmo = #e.trans == 0 or n > e.trans[#e.trans].n
     table.insert(e.trans, { n = n, de = de, para = para, dir = math.min(7, tonumber(dir)), pz = z:sub(1, 1) == "1" or nil, pzPara = z:sub(2, 2) == "1",
       uso = id and { id = tonumber(id), pos = { x = tonumber(ux), y = tonumber(uy), z = tonumber(uz) }, com = com == "1" or nil } or nil, fala = fala ~= "-" and fala or nil })
+    table.sort(e.trans, function(a, b) return a.n < b.n end)
     if #e.trans > 15 then table.remove(e.trans, 1) end
-    if now - e.vi > 300 then andou(e, para) end
+    if novaMesmo and now - e.vi > 300 then andou(e, para) end -- uma antiga que chegou atrasada nao diz onde ele esta agora
+  elseif tipo == "D" then
+    local q = p3(s)
+    if not q then return end
+    e.ouvi, e.portas = now, e.portas or {}
+    table.insert(e.portas, q)
+    if #e.portas > 6 then table.remove(e.portas, 1) end
   elseif tipo == "A" then e.ouvi, e.alvoId, e.alvoEm = now, tonumber(s) or 0, now if e.alvoId == 0 then e.alvoId = nil end
   elseif tipo == "H" then if #s <= 40 and cfg.rotas and cfg.rotas[s] then e.ouvi, e.cave, e.caveEm = now, s, now end
   elseif tipo == "C" then

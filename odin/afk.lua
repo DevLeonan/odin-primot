@@ -475,6 +475,7 @@ macro(50, function()
   if not r then return parar("a cave mudou no meio do caminho.") end
 
   if estado == "preparar" then
+    if Pala.recompensaSegura() then proximo = now + 500 return end
     if os.time() < (cfg.afkEsperar or 0) then proximo = now + 1000 return end
     if not Pala.temBackpackAberta() and not Pala.bpsOcupado() and getBack() then g_game.open(getBack()) end
     estado, proximo, vidaDesde = "bless", now + (Pala.cacaAtiva() and 100 or 600), nil

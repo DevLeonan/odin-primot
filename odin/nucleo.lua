@@ -303,6 +303,10 @@ function Pala.questAtiva() end -- quest.lua: todas as naves em fila atras do Kni
 function Pala.questConfia() return false end
 function Pala.questTexto() end
 function Pala.questOuvir() end
+function Pala.redePorta() end
+function Pala.recompensaFalta() end -- recompensa.lua: o aparelho do templo, uma vez por dia
+function Pala.recompensaAnda() return false end
+function Pala.recompensaSegura() return false end
 function Pala.questPlanoFim() end
 function Pala.cofreMarcar() end -- cofre.lua: boss coins num char so
 function Pala.cofreEstado() end

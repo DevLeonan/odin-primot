@@ -256,6 +256,7 @@ table.insert(vivos, function()
   end
   lista:setText(table.concat(t, "\n"))
 end)
+if Pala.recompensaBotao then c.acao(function() return Pala.recompensaBotao() end, function() Pala.recompensaClique() end, "Uma vez por dia cada char clica no aparelho Recompensa Diaria do templo", nil, true) end
 if Pala.cofreBotao then c.acao(function() return Pala.cofreBotao() end, function() Pala.cofreClique() end, "Acabou os bosses ou a missao diaria: o char encontra no templo quem guarda e passa as boss coins por trade. So aceita se tudo conferir", nil, true) end
 c.liga("staminaAuto", "Comprar stamina", "So abaixo do limite, uma por vez, e usa as guardadas antes de comprar")
 c.liga("sellall", "Vender loot")
