@@ -204,6 +204,16 @@ gb.odinTradeCon = {
   onCloseTrade = function() if T then T.fim = T.fim or now end end,
 }
 local ouco = pcall(function() raiz.connect(g_game, gb.odinTradeCon) end) -- sem ouvir o trade nao da para conferir nada: ai nao troco
+-- separar 1: na mesma BP o servidor junta de volta na pilha (visto em 30/12). Vai para outra BP, onde nao tem nenhum igual
+local function ondeSeparar(it, bp)
+  local mesma = bp:getItemsCount() < bp:getCapacity() and bp or nil
+  for _, b in ipairs(Pala.bpsAbertas()) do
+    local igual = false
+    for _, x in ipairs(b.c:getItems()) do igual = igual or x:getId() == it:getId() end
+    if not igual and b.c:getItemsCount() < b.c:getCapacity() then return b.c end
+  end
+  return mesma
+end
 local function propor()
   local c = visivel()
   if not c then return end
@@ -214,9 +224,12 @@ local function propor()
     if it and it:getCount() < 2 then return end
   else it, bp = troco() end
   -- o trade leva a pilha inteira: separa UM so, senao o gold do Knight ia embora na primeira troca e faltava nas outras
-  if S.papel == "recebe" and it and it:getCount() > 1 and (S.dividi or 0) < 3 and bp:getItemsCount() < bp:getCapacity() then
-    S.dividi, S.espera = (S.dividi or 0) + 1, now + 900
-    return g_game.move(it, bp:getSlotPosition(bp:getItemsCount()), 1)
+  if S.papel == "recebe" and it and it:getCount() > 1 and (S.dividi or 0) < 3 then
+    local para = ondeSeparar(it, bp)
+    if para then
+      S.dividi, S.espera = (S.dividi or 0) + 1, now + 900
+      return g_game.move(it, para:getSlotPosition(para:getItemsCount()), 1)
+    end
   end
   if S.papel == "recebe" and it and it:getId() == COIN and it:getCount() > 1 then it = nil end -- a pilha de boss coin nunca vai como troco
   if not it then
