@@ -138,10 +138,16 @@ macro(5000, function()
 end)
 local dosOutros, lidoOutros = {}, -1e9
 local quemFalta, nOutros = {}, 0 -- nome da task -> { { nome, f } }; quantos chars da nave mandaram a lista
+local vistos = {} -- char da nave -> quando apareceu. Quem some por uns segundos continua contando por 5 min (hunts.lua, grupoFirme)
 local function outros() -- nome da task -> { quanto falta em cada char da nave }
   if now - lidoOutros < 20000 then return dosOutros end
   lidoOutros, dosOutros, quemFalta, nOutros = now, {}, {}, 0
-  for _, s in ipairs(Pala.naveEstados()) do
+  local g, nave = Pala.naveGrupo and Pala.naveGrupo(), {}
+  for _, s in ipairs(Pala.naveEstados()) do vistos[tostring(s.nome)] = now end
+  for _, n in ipairs(type(g) == "table" and g.on and type(g.membros) == "table" and g.membros or {}) do nave[n] = true end
+  for n, t in pairs(vistos) do if t < now and (now - t > 300000 or not nave[n]) then vistos[n] = nil end end
+  for n in pairs(vistos) do
+    local s = { nome = n }
     local arq = ARQ .. tostring(s.nome):gsub("[^%w]", "_") .. ".json"
     local ok, d = pcall(function() return g_resources.fileExists(arq) and json.decode(g_resources.readFileContents(arq)) end)
     if ok and type(d) == "table" and type(d.t) == "table" and os.time() - (tonumber(d.hora) or 0) < 3600 then
@@ -245,10 +251,12 @@ local function fazer()
 end
 -- SOZINHO E SO SOBROU TASK DE MAIS DE 8 HORAS (29/12): o Knight foi para a falcon (30 h) e depois para a guzzlemaw (40 h, 26kk de exp/h). A task nao fecha
 -- hoje de qualquer jeito: escolhe a hunt por exp e gold, como no modo normal. Apareceu uma mais curta, o modo task volta a mandar
+local longa = false
 function Pala.taskLonga()
-  if not cfg.modoTask or (Pala.grupoNave and Pala.grupoNave() or 1) > 1 then return false end
+  if not cfg.modoTask or (Pala.grupoTamanho and Pala.grupoTamanho() or Pala.grupoNave and Pala.grupoNave() or 1) > 1 then longa = false return false end
   local h = fazer().horas
-  return h ~= nil and h > 8
+  longa = h ~= nil and h > (longa and 5 or 8) -- 30/12: em volta das 8 h ligava e desligava de 10 em 10 min, e a hunt trocava junto
+  return longa
 end
 -- a hunt tem alguma task minha para fazer? (longa tambem conta)
 function Pala.taskTem(nome) return cfg.modoTask == true and #L.lista > 0 and (fazer().pts[nome] or 0) > 0 end
@@ -278,7 +286,7 @@ macro(2000, function()
   local n = Pala.taskPendentes(h)
   if not n then return end
   local p = cfg.taskPend
-  if type(p) == "table" and p.h == h and p.q == nOutros and n < (tonumber(p.n) or 0) or n == 0 and os.time() - (tonumber(cfg.huntLivre) or 0) > 240 then
+  if type(p) == "table" and p.h == h and p.q == nOutros and n < (tonumber(p.n) or 0) or n == 0 and os.time() - (tonumber(cfg.huntLivre) or 0) > 240 and fazer().max > 0 then -- nenhuma em lugar nenhum: fica, nao adianta escolher de novo
     anota("acabou uma task em " .. h .. " (" .. n .. " ainda faltam la, contando a nave): escolho a hunt de novo")
     mudou = true
     Pala.escolherDeNovo()

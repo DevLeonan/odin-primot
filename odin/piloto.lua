@@ -19,6 +19,7 @@ function Pala.escolherCave()
     local pk = Pala.huntComPk(selecionada())
     Pala.aviso(pk and "PK em " .. selecionada() .. ": indo para " .. nova .. "." or "Level " .. lvl() .. ": mudando para a cave " .. nova .. ".")
     Pala.arquivo("piloto.txt", (pk and "PK em " or "saindo de ") .. selecionada() .. ": hunt agora e " .. nova)
+    if not pk and Pala.huntSaiu then Pala.huntSaiu(selecionada(), nova) end
     CaveBot.setCurrentProfile(nova)
     CaveBot.setOff()
     Pala.huntEscolhida()

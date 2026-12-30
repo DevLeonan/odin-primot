@@ -74,9 +74,21 @@ end
 -- acabou de carregar (relogou depois de morrer): os MCs levam uns segundos para aparecer. Ate la vale a nave de antes, senao o lider se acha
 -- sozinho, escolhe uma hunt fraca e 1 min depois troca de novo ("sai da hunt do nada")
 local nasci = now
+-- 30/12: no notebook um client as vezes demora mais de 3 s para dar noticia. O lider achava que a nave tinha encolhido, dizia que nao havia task para o
+-- level, ia para a hunt de exp, o MC reaparecia e ele voltava para a da task, sem parar. Quem some continua contando por 5 min, a menos que saia da nave
+local firme = nil -- { n, menor, druid, t, m = lista da nave }
+local function grupoFirme()
+  local n, menor, druid = Pala.grupoNave()
+  local g = Pala.naveGrupo and Pala.naveGrupo()
+  local m = type(g) == "table" and tostring(g.on) .. table.concat(type(g.membros) == "table" and g.membros or {}, ",") or ""
+  if firme and firme.m == m and n < firme.n and now - firme.t < 300000 then return firme.n, math.min(menor, firme.menor), druid or firme.druid end
+  firme = { n = n, menor = menor, druid = druid, t = now, m = m }
+  return n, menor, druid
+end
+function Pala.grupoTamanho() return Pala.grupoNave and (grupoFirme()) or 1 end
 local function grupo()
   if not Pala.grupoNave then return 1, lvl(), false end
-  local n, menor, druid = Pala.grupoNave()
+  local n, menor, druid = grupoFirme()
   local m = cfg.naveForma
   if Pala.liderNave and Pala.liderNave() == player:getName() then
     if type(m) == "table" and n < m.n and now - nasci < 120000 and os.time() - m.t < 1800 then return m.n, math.min(menor, m.menor), druid or m.druid end
@@ -373,6 +385,11 @@ function Pala.huntNova(nome) -- o level que ela pede eu ainda nao tinha
   if type(cfg.huntNivel) ~= "number" or lvl() < cfg.huntNivel * 0.6 then cfg.huntNivel = nivel end -- primeira vez, ou resetou
   return math.floor(Pala.levelDaHunt(nome) * f) > cfg.huntNivel
 end
+local function anteriorDe(a) -- a hunt de onde sai por vontade propria ha menos de 1 h
+  local h = cfg.huntAntes
+  return type(h) == "table" and h.para == a and os.time() - (tonumber(h.t) or 0) < 3600 and h.nome or nil
+end
+function Pala.huntSaiu(de, para) cfg.huntAntes = { nome = de, para = para, t = os.time() } end
 function Pala.huntEscolhida() cfg.huntDesde = os.time() cfg.huntLivre, cfg.huntNivel = nil, math.max(tonumber(cfg.huntNivel) or 0, (forca())) end
 local guardada, quando = nil, 0
 function Pala.huntEsquecer() guardada = nil end
@@ -437,6 +454,13 @@ function Pala.melhorCave()
     end
   end
   if para == a and (not livre(a) or not notaAtual and not Pala.podeHunt(a)) then para = Pala.huntReserva(a) or a end
+  -- NAO FICA NO VAI E VOLTA: cheguei ha menos de 15 min, ou a escolhida e justamente a de onde acabei de vir. So troca se aqui nao da mais (PK, cheia,
+  -- level) ou se aqui nao ha mais task nenhuma e la tem
+  if para ~= a and notaAtual and livre(a) and not fora(a) then
+    local desde = os.time() - (tonumber(cfg.huntDesde) or 0)
+    local semTask = cfg.modoTask and Pala.taskPendentes and Pala.taskPendentes(a) == 0 and Pala.taskTem and Pala.taskTem(para)
+    if not semTask and (anteriorDe(a) == para and desde < 3600 or anteriorDe(a) ~= nil and desde < 900) then para = a end
+  end
   guardada, quando = { de = a, para = para }, now
   return para
 end
