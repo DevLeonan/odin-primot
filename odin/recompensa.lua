@@ -24,10 +24,15 @@ end
 if onAnimatedText then onAnimatedText(texto) end
 if onStaticText then onStaticText(texto) end
 
-local function hoje() return os.date("%Y-%m-%d") end
+-- o servidor libera de novo 24 h depois de pegar, e diz quanto falta: "Aguarde 23 horas, 4 minutos e 38 segundos" (30/12)
+local function espera(t)
+  local l = t:lower()
+  local h, m, s = tonumber(l:match("(%d+)%s*hora")), tonumber(l:match("(%d+)%s*minuto")), tonumber(l:match("(%d+)%s*segundo"))
+  if h or m or s then return math.min(93600, (h or 0) * 3600 + (m or 0) * 60 + (s or 0) + 60) end
+end
 local S -- { t, f = "indo" | "clicou", n, em, ouvi }
 local depois = 0 -- nao tenta antes disso
-local function falta() return cfg.recompensa and cfg.recompDia ~= hoje() and os.time() >= (tonumber(cfg.recompVolta) or 0) end
+local function falta() return cfg.recompensa and os.time() >= (tonumber(cfg.recompVolta) or 0) end
 function Pala.recompensaFalta() return falta() or nil end
 function Pala.recompensaAnda() return S ~= nil end -- nave.lua: o MC para de seguir enquanto pega
 local function ocupado()
@@ -37,7 +42,8 @@ end
 local function fim(motivo, ok, volta)
   if Pala.donoDoPasso() == "recompensa" then Pala.pararPassos() end
   S = nil
-  if ok then cfg.recompDia = hoje() elseif volta then cfg.recompVolta = os.time() + volta end
+  if volta then cfg.recompVolta = os.time() + volta end
+  if ok then cfg.recompPega = cfg.recompVolta end
   depois = now + 60000
   anota(motivo)
   saveConfig()
@@ -108,7 +114,7 @@ macro(300, function()
     if S.em then
       if S.res and now - S.em > 700 then
         Pala.aviso(S.res == "ok" and "RECOMPENSA DIARIA: peguei!" or "Recompensa diaria: ja estava pega.", "ok")
-        return fim((S.res == "ok" and "PEGUEI" or "ja estava pega") .. " (item " .. tostring(S.id) .. "): " .. tostring(S.ouvi), S.res == "ok", 4 * 3600)
+        return fim((S.res == "ok" and "PEGUEI" or "ja estava pega") .. " (item " .. tostring(S.id) .. "): " .. tostring(S.ouvi), true, S.res == "ja" and espera(S.ouvi or "") or S.res == "ok" and 86460 or 4 * 3600)
       end
       if now - S.em < 2500 then return end
       S.em = nil
@@ -144,10 +150,10 @@ macro(300, function()
   viagemEm = now + 6 * 3600000
   Pala.voltarTemplo("recompensa diaria", "cave")
 end)
-function Pala.recompensaBotao() return not cfg.recompensa and "RECOMPENSA DIARIA: DESLIGADA" or cfg.recompDia == hoje() and "RECOMPENSA DIARIA: PEGA" or "RECOMPENSA DIARIA: FALTA PEGAR" end
+function Pala.recompensaBotao() return not cfg.recompensa and "RECOMPENSA DIARIA: DESLIGADA" or os.time() < (tonumber(cfg.recompPega) or 0) and "RECOMPENSA DIARIA: PEGA" or "RECOMPENSA DIARIA: FALTA PEGAR" end
 function Pala.recompensaClique()
   cfg.recompensa = not cfg.recompensa
   Pala.aviso(cfg.recompensa and "Recompensa diaria ligada: pega uma vez por dia." or "Recompensa diaria desligada.", "ok")
   saveConfig()
 end
-function Pala.recompensaAgora() cfg.recompDia, cfg.recompVolta, depois = nil, nil, 0 end -- ordem remota
+function Pala.recompensaAgora() cfg.recompPega, cfg.recompVolta, depois = nil, nil, 0 end -- ordem remota
