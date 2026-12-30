@@ -439,4 +439,7 @@ function Pala.cofreListar() -- ordem remota: o que ha nas mochilas
   local d, lg = destino()
   anota("coins " .. quantas() .. ", destino " .. tostring(d) .. (lg and " (outro PC)" or "") .. ", pendente " .. tostring(cfg.cofrePend) .. ", troco " .. tostring(troco() and troco():getId()) .. ", " .. tostring(Pala.cofreTexto()))
   for _, t in ipairs(l) do anota("  bp " .. t) end
+  local dedo, aneis = getInventoryItem(SlotFinger), {}
+  for _, b in ipairs(Pala.bpsAbertas()) do for _, x in ipairs(b.c:getItems()) do local ok, s = pcall(function() return x:getClothSlot() end) if ok and s == SlotFinger then aneis[#aneis + 1] = x:getId() end end end
+  anota("no dedo " .. (dedo and dedo:getId() or 0) .. ", aneis nas BPs: " .. table.concat(aneis, " "))
 end

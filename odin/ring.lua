@@ -64,6 +64,7 @@ end
 -- senao qualquer anel que o client reconheca nas BPs abertas
 if type(cfg.eRingOutros) ~= "table" then cfg.eRingOutros = {} end
 local function ehAnel(it)
+  if not it then return false end
   local ok, s = pcall(function() return it:getClothSlot() end)
   return ok and s == SlotFinger
 end
@@ -73,6 +74,66 @@ local outroEm, outroId = -1e9, nil
 local recusado, resposta, usei = {}, nil, nil
 local function achar(id) id = tonumber(id) or 0 return (recusado[id] or 0) < now and findItem(id) or nil end
 onTextMessage(function(_, t) if voo and now - voo.t < 700 and not t:find("^[Yy]ou lose") and not t:find("^[Yy]ou gain") and not t:find("[Ll]oot") and not t:find("[Uu]sing") and not t:find("^%+") then resposta = t:sub(1, 90) end end)
+-- 30/12: aneis novos do servidor mudam de id quando vao para o dedo e nao estao na tabela do vBot: o bot guardava o id do dedo e depois nao achava o anel na BP.
+-- Agora ele ve qual item apareceu na BP quando o energy subiu. nave/aneis.json: { ["id no dedo"] = id na BP }, vale para todos os chars deste PC
+local ARQ_ANEL = "/bot/" .. modules.game_bot.contentsPanel.config:getCurrentOption().text .. "/nave/aneis.json"
+local aneis, aneisEm = {}, -1e9
+local function lerAneis()
+  if now - aneisEm > 15000 then
+    aneisEm = now
+    local ok, t = pcall(function() return g_resources.fileExists(ARQ_ANEL) and json.decode(g_resources.readFileContents(ARQ_ANEL)) end)
+    if ok and type(t) == "table" then aneis = t end
+  end
+  return aneis
+end
+local function naBp(id) return tonumber(lerAneis()[tostring(id)]) or getInactiveItemId(id) end
+local function guardarPar(dedo, bp)
+  aneisEm = -1e9
+  local t = lerAneis()
+  if t[tostring(dedo)] == bp then return end
+  t[tostring(dedo)] = bp
+  pcall(function() g_resources.writeFileContents(ARQ_ANEL, json.encode(t)) end)
+  Pala.arquivo("ring.txt", "outro anel: no dedo e " .. dedo .. ", na BP e " .. bp)
+end
+local function contar() -- quantos de cada item nas BPs abertas
+  local l = {}
+  for _, c in pairs(getContainers()) do
+    local bp = c:getContainerItem()
+    if bp and bp:isPickupable() then for _, x in ipairs(c:getItems()) do local id = x:getId() l[id] = (l[id] or 0) + x:getCount() end end
+  end
+  return l
+end
+local foto = nil -- { dedo = id que estava no dedo, l = contagem antes, t }
+macro(150, function() -- o energy subiu: o item novo na BP e o anel que saiu do dedo
+  if not foto then return end
+  if now - foto.t > 3000 then foto = nil return end
+  if not Pala.eRingNoDedo() then return end
+  local id, n = nil, 0
+  for k, q in pairs(contar()) do if k ~= GUARDADO and q == (foto.l[k] or 0) + 1 and (k == foto.dedo or k == getInactiveItemId(foto.dedo) or ehAnel(findItem(k) or false)) then id, n = k, n + 1 end end
+  if n ~= 1 then return end
+  guardarPar(foto.dedo, id)
+  cfg.eRingAntes, cfg.eRingOutros[tostring(id)], foto = id, true, nil
+end)
+local vesteEm = -1e9
+macro(1000, function() -- o que voce usa no dedo fica sabido. Cacando com o dedo vazio e esse anel na BP: veste
+  local d = noDedo()
+  if d ~= 0 and d ~= GUARDADO and d ~= NO_DEDO then
+    local id = naBp(d)
+    if not cfg.eRingOutros[tostring(id)] then cfg.eRingOutros[tostring(id)] = true Pala.arquivo("ring.txt", "anel no dedo: " .. d) end
+    if not lerAneis()[tostring(d)] then guardarPar(d, id) end
+    return
+  end
+  if d ~= 0 or not cfg.eRing or voo or cfg.eRingAntes or now < esperaAte or now - vesteEm < 5000 or hppercent() <= 0 or isInPz() or not Pala.alvo() or Pala.emPvp or Pala.revidando() then return end
+  for k, b in pairs(lerAneis()) do
+    local i = achar(tonumber(b)) or achar(tonumber(k))
+    if i then
+      vesteEm = now
+      volta = volta + 1
+      if volta > 4 then volta, recusado[i:getId()] = 0, now + 600000 return end
+      return moveToSlot(i, SlotFinger, 1)
+    end
+  end
+end)
 local function outroAnel()
   local i = cfg.eRingAntes and achar(cfg.eRingAntes)
   if i then return i end
@@ -211,7 +272,8 @@ function Pala.ringTick()
     n = 1
   end
   if quer and not tem and n == 1 and noDedo() ~= 0 then
-    cfg.eRingAntes = getInactiveItemId(noDedo())
+    cfg.eRingAntes = naBp(noDedo())
+    foto = { dedo = noDedo(), l = contar(), t = now }
     cfg.eRingOutros[tostring(cfg.eRingAntes)] = true -- fica sabido: depois de morrer ou relogar ainda sei qual e o outro
   end
   local foi = false
