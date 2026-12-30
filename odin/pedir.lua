@@ -60,11 +60,12 @@ macro(500, function()
   if c and cfg.cofre then
     return mostra("BOSS COINS", "Os boss coins de todos os chars deste PC vao sempre para " .. c .. ".", Pala.cofreAceitar, Pala.cofreRecusar)
   end
-  local aceitar, mudo, vem = nil, nil, 0
-  if Pala.questFalta and Pala.noTemplo() then aceitar, mudo, vem = Pala.questFalta() end
-  if aceitar and #aceitar + #mudo > 0 then
+  local aceitar, mudo, vem, saiu = nil, nil, 0, nil
+  if Pala.questFalta and Pala.noTemplo() then aceitar, mudo, vem, saiu = Pala.questFalta() end
+  if aceitar and #aceitar + #mudo + #saiu > 0 then
     local m = #aceitar > 0 and "Falta clicar em ACEITAR no PC de: " .. table.concat(aceitar, ", ") or ""
     if #mudo > 0 then m = m .. (m ~= "" and ". " or "") .. "Sem resposta: " .. table.concat(mudo, ", ") end
+    if #saiu > 0 then m = m .. (m ~= "" and ". " or "") .. "Saiu: " .. table.concat(saiu, ", ") .. " (para chamar de novo, desligue e ligue o MODO QUEST)" end
     return mostra("MODO QUEST: " .. vem .. " chars de outros PCs vindo", m)
   end
   if mostrando then mostrando = nil win:setVisible(false) end

@@ -84,7 +84,8 @@ function Pala.questOuvir(nome, s)
   ler(true)
   if m == "on" then
     if Q.on and Q.meu then return end -- eu ja lidero uma
-    if Q.saiu == id or hora() - (tonumber(id) or 0) > HORAS then return end
+    if Q.saiu == id then return dizer(nome, "sai;" .. id) end -- quem lidera precisa saber que este PC saiu, e nao que esta mudo
+    if hora() - (tonumber(id) or 0) > HORAS then return end
     if Q.aceito ~= nome then
       if Q.pedido ~= nome or Q.pedidoId ~= id then
         Q.pedido, Q.pedidoId = nome, id
@@ -117,7 +118,18 @@ function Pala.questOuvir(nome, s)
   elseif m == "espera" then
     if not PCs[nome] then anota(nome .. ": o dono ainda nao aceitou") Pala.aviso("QUEST: falta " .. nome .. " aceitar no MENU do PC dele.") end
     PCs[nome] = { t = now, espera = true }
-  elseif m == "sai" then PCs[nome] = { t = now, fora = true } Pala.aviso("QUEST: " .. nome .. " saiu.") end
+  elseif m == "sai" then
+    if PCs[nome] and PCs[nome].fora then return end
+    local todos = { nome } -- o PC inteiro saiu, seja qual for o char que avisou
+    for k, x in pairs(PCs) do
+      local dele = false
+      for _, a in ipairs(x.nomes or {}) do dele = dele or a.nome == nome end
+      if dele then todos[#todos + 1] = k for _, a in ipairs(x.nomes) do todos[#todos + 1] = a.nome end end
+    end
+    for _, n in ipairs(todos) do PCs[n] = { t = now, fora = true } end
+    anota(nome .. " saiu")
+    Pala.aviso("QUEST: " .. nome .. " saiu.")
+  end
 end
 
 function Pala.questPlanoFim(nome) ler(true) if Q.on and not Q.meu and Q.lider == nome then encerrar(nome .. " desfez a fila") end end -- segundo aviso do fim: se o "off" se perder, este chega
@@ -250,13 +262,13 @@ function Pala.questRecusar() ler(true) if Q.pedidoId then Q.saiu, Q.pedido = Q.p
 function Pala.questFalta()
   local q = ativa()
   if not q or q.lider ~= EU then return end
-  local aceitar, mudo, vem = {}, {}, 0
+  local aceitar, mudo, vem, saiu = {}, {}, 0, {}
   for _, nick in ipairs(Pala.socorroChamaveis()) do
     local r = PCs[nick]
     for _, x in pairs(PCs) do for _, a in ipairs(x.nomes or {}) do if a.nome == nick then r = x end end end
-    if r and r.espera then aceitar[#aceitar + 1] = nick elseif r and r.nomes then vem = vem + #r.nomes elseif not r then mudo[#mudo + 1] = nick end
+    if r and r.fora then saiu[#saiu + 1] = nick elseif r and r.espera then aceitar[#aceitar + 1] = nick elseif r and r.nomes and now - r.t < 180000 then vem = vem + #r.nomes else mudo[#mudo + 1] = nick end
   end
-  return aceitar, mudo, vem
+  return aceitar, mudo, vem, saiu
 end
 function Pala.questBotao()
   if ativa() then return "SAIR DO MODO QUEST" end
