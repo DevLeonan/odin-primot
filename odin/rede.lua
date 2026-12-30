@@ -223,11 +223,11 @@ macro(250, function()
   local passou = now - antes.t
   local mudou = flags ~= antes.flags or (Pala.naveMortes or 0) ~= antes.mortes
   local longe = not antes.p or antes.p.z ~= p.z or getDistanceBetween(antes.p, p) >= 6
-  if mudou and passou >= 2500 or not vejo and longe and passou >= (i == 1 and 2000 or 3500) or passou >= (vejo and 20000 or 8000) then
+  if mudou and passou >= 2500 or not vejo and longe and passou >= ((i == 1 or Pala.questAtiva()) and 2000 or 3500) or passou >= (vejo and 20000 or 8000) then
     antes = { t = now, flags = flags, mortes = Pala.naveMortes or 0, p = copia(p) }
     mandar("E", p.x .. "," .. p.y .. "," .. p.z .. " " .. hppercent() .. " " .. manapercent() .. " " .. antes.mortes .. " " .. flags)
   end
-  if ultT and not vejo and ultT.vezes < 2 and now - ultT.t > 6000 then ultT.vezes, ultT.t = ultT.vezes + 1, now mandar("T", ultT.m, { sempre = true, ttl = 15000 }) end -- repete: se a primeira se perdeu, quem me segue ficaria para tras
+  if ultT and not vejo and ultT.vezes < (Pala.questAtiva() and 4 or 2) and now - ultT.t > (Pala.questAtiva() and 4000 or 6000) then ultT.vezes, ultT.t = ultT.vezes + 1, now mandar("T", ultT.m, { sempre = true, ttl = 15000, urgente = true }) end -- repete: se a primeira se perdeu, quem me segue ficaria para tras
 end)
 -- passei por escada, buraco, portal ou comando: quem vem atras precisa repetir
 function Pala.redePassei(t)
@@ -237,7 +237,7 @@ function Pala.redePassei(t)
   local uso = t.uso and t.uso.pos and (t.uso.id .. "," .. q(t.uso.pos) .. "," .. (t.uso.com and 1 or 0)) or "-"
   local m = t.n .. ";" .. q(t.de) .. ";" .. q(t.para) .. ";" .. t.dir .. ";" .. (t.pz and 1 or 0) .. (t.pzPara and 1 or 0) .. ";" .. uso .. ";" .. (t.fala or "-")
   ultT = { m = m, t = now, vezes = 0 }
-  mandar("T", m, { sempre = true, ttl = 15000 })
+  mandar("T", m, { sempre = true, ttl = 20000, urgente = true }) -- 30/12: no fim da fila de mensagens, cada teleporte da quest custava 20 s para quem estava em outro PC
 end
 -- lider: alvo e hunt
 local alvoDito, caveDita, caveEm = 0, nil, -1e9
@@ -417,6 +417,7 @@ local function p3(s) local x, y, z = s:match("^(%d+),(%d+),(%d+)$") return x and
 local function ouvir(nome, tipo, s, privado)
   if tipo == "N" then return receberPlano(nome, s) end
   if tipo == "K" then return Pala.colaOuvir(nome, s) end
+  if tipo == "N" and s:sub(1, 2) == "0;" then Pala.questPlanoFim(nome) end
   if tipo == "Q" then return privado and Pala.questOuvir(nome, s) end
   if tipo == "B" then return privado and Pala.cofreOuvir(nome, s) end
   if tipo == "V" or tipo == "X" then return privado and Pala.socorroOuvir(tipo, nome, s) end

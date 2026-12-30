@@ -58,7 +58,7 @@ end
 -- ---------------------------------------------------------------- outros PCs (mensagem privada, tipo Q)
 -- lider -> PC: "on;id" (vale tambem como "ainda estou aqui") e "off;id".   PC -> lider: "ok;id;plano;nome:voc,..."  "espera;id" (o dono ainda nao aceitou)  "sai;id"
 local PCs, falei = {}, {} -- quem respondeu por aquele PC -> { t, nomes, plano, espera }; nick -> quando chamei
-local function dizer(nick, m, ttl) Pala.partyMandar("Q", m, { para = nick, ttl = ttl or 15000, sempre = true }) end
+local function dizer(nick, m, ttl) Pala.partyMandar("Q", m, { para = nick, ttl = ttl or 15000, sempre = true, urgente = true }) end
 local function nomesDe(s)
   local l = {}
   for x in s:gmatch("[^,]+") do
@@ -120,15 +120,21 @@ function Pala.questOuvir(nome, s)
   elseif m == "sai" then PCs[nome] = { t = now, fora = true } Pala.aviso("QUEST: " .. nome .. " saiu.") end
 end
 
+function Pala.questPlanoFim(nome) ler(true) if Q.on and not Q.meu and Q.lider == nome then encerrar(nome .. " desfez a fila") end end -- segundo aviso do fim: se o "off" se perder, este chega
 -- ---------------------------------------------------------------- quem lidera: chama os PCs e monta a fila
 local inicio, montouEm, chave = nil, -1e9, nil
 local liderei, avisos, avisoEm = nil, 0, -1e9 -- a quest que EU liderei neste client: quem acaba com ela nos outros PCs sou eu, mesmo que voce tenha clicado em outro char
-local function lista() -- o lider, depois EK, RP, MS e ED
+local function lista() -- o lider, os chars deste PC, depois um PC de cada vez. Entre chars do mesmo PC a posicao e exata; entre PCs ela depende de mensagem
   local l, ja = {}, { [EU] = true }
-  local function por(n, v) if not ja[n] and #l < 14 then ja[n] = true l[#l + 1] = { nome = n, voc = v } end end
-  for _, s in ipairs(Pala.meusChars()) do por(s.nome, s.voc) end
-  for _, x in pairs(PCs) do if x.nomes and now - x.t < 180000 then for _, a in ipairs(x.nomes) do por(a.nome, a.voc) end end end
-  table.sort(l, function(a, b) local x, y = MANDA[a.voc] or 9, MANDA[b.voc] or 9 if x ~= y then return x < y end return a.nome < b.nome end)
+  local function por(n, v, pc) if not ja[n] and #l < 14 then ja[n] = true l[#l + 1] = { nome = n, voc = v, pc = pc } end end
+  for _, s in ipairs(Pala.meusChars()) do por(s.nome, s.voc, "") end
+  for _, x in pairs(PCs) do if x.nomes and now - x.t < 180000 then for _, a in ipairs(x.nomes) do por(a.nome, a.voc, x.nomes[1].nome) end end end
+  table.sort(l, function(a, b)
+    if a.pc ~= b.pc then return a.pc < b.pc end
+    local x, y = MANDA[a.voc] or 9, MANDA[b.voc] or 9
+    if x ~= y then return x < y end
+    return a.nome < b.nome
+  end)
   local r = { EU }
   for _, a in ipairs(l) do r[#r + 1] = a.nome end
   return r
@@ -139,7 +145,7 @@ macro(1000, function()
     inicio = nil
     if liderei and avisos < 3 and now - avisoEm > 9000 then -- repete: uma mensagem perdida deixava o outro PC preso
       avisos, avisoEm = avisos + 1, now
-      for _, nick in ipairs(Pala.socorroChamaveis()) do dizer(nick, "off;" .. liderei, 20000) end
+      for _, nick in ipairs(Pala.socorroChamaveis()) do dizer(nick, "off;" .. liderei, 60000) end
     elseif avisos >= 3 then liderei = nil end
     return
   end
@@ -239,6 +245,19 @@ end)
 
 -- ---------------------------------------------------------------- botao
 function Pala.questPedido() local q = ler() return not ativa() and q.pedido and q.saiu ~= q.pedidoId and hora() - (tonumber(q.pedidoId) or 0) < HORAS and q.pedido or nil end
+function Pala.questRecusar() ler(true) if Q.pedidoId then Q.saiu, Q.pedido = Q.pedidoId, nil gravar() anota("agora nao") end end
+-- para o lider: quem falta, em palavras
+function Pala.questFalta()
+  local q = ativa()
+  if not q or q.lider ~= EU then return end
+  local aceitar, mudo, vem = {}, {}, 0
+  for _, nick in ipairs(Pala.socorroChamaveis()) do
+    local r = PCs[nick]
+    for _, x in pairs(PCs) do for _, a in ipairs(x.nomes or {}) do if a.nome == nick then r = x end end end
+    if r and r.espera then aceitar[#aceitar + 1] = nick elseif r and r.nomes then vem = vem + #r.nomes elseif not r then mudo[#mudo + 1] = nick end
+  end
+  return aceitar, mudo, vem
+end
 function Pala.questBotao()
   if ativa() then return "SAIR DO MODO QUEST" end
   local p = Pala.questPedido()

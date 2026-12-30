@@ -102,12 +102,17 @@ onTextMessage(function(_, t) -- falou demais: o servidor cala por uns segundos
     calado, falas, falasEm = now + 1000 * math.min(900, s + 1), 0, now + 1000 * math.min(900, s + 1)
   end
 end)
+-- 30/12: o char entrou no jogo de novo e trocou de party. O client dizia que o canal Party continuava aberto, mas o servidor ja tinha tirado o char dele:
+-- toda mensagem saia em voz alta na tela e NENHUM outro PC recebia. Agora, ao carregar e ao entrar numa party, entra no canal de novo; e se uma
+-- mensagem sair em voz alta, para na hora, entra no canal e manda outra vez
+local surdo, surdoN, naPartyAntes = true, 0, false
 local function canalAberto()
+  if surdo then return false end
   local ok, t = pcall(function() return modules.game_console.channels end)
   return ok and type(t) == "table" and t[CANAL] ~= nil
 end
 -- o servidor so cria o canal da party depois que alguem pede a lista de canais: pede, acha "Party", entra e fecha a janela
-local pediuCanal = -1e9
+local pediuCanal, ultimaNoCanal = -1e9, nil
 local function abrirCanal()
   pediuCanal = now
   local G2, console = modules.corelib, modules.game_console
@@ -116,7 +121,7 @@ local function abrirCanal()
   local fn
   fn = function(l)
     pcall(function() G2.disconnect(g_game, { onChannelList = fn }) end)
-    for _, x in pairs(l) do if tostring(x[2]) == "Party" then CANAL = tonumber(x[1]) or CANAL g_game.joinChannel(CANAL) end end
+    for _, x in pairs(l) do if tostring(x[2]) == "Party" then CANAL = tonumber(x[1]) or CANAL g_game.joinChannel(CANAL) schedule(900, function() surdo = false end) end end
     schedule(150, function() pcall(function() if console.channelsWindow then console.channelsWindow:destroy() end end) end)
     schedule(700, function() pcall(function() if aba then console.consoleTabBar:selectTab(aba) end end) end) -- devolve a aba que voce estava lendo
   end
@@ -132,16 +137,32 @@ macro(100, function()
     falou()
     return g_game.talkPrivate(5, m.para, m.texto)
   end
-  if not naParty() then return end
+  local np = naParty() == true
+  if np and not naPartyAntes then surdo, surdoN, pediuCanal = true, 0, math.min(pediuCanal, now - 17000) end -- party nova: o canal e outro. 3 s para ela se formar
+  naPartyAntes = np
+  if not np then return end
   if not canalAberto() then -- sem o canal aberto a mensagem sairia como fala normal: nunca manda
-    if now - pediuCanal > 20000 then abrirCanal() end
+    if now - pediuCanal > (surdoN > 3 and 60000 or 20000) then abrirCanal() end
     return
   end
   local m = fila[1]
   if not m or m.para or now - ultimo < 1200 or now - pediuCanal < 1500 then return end
   table.remove(fila, 1)
   falou()
+  ultimaNoCanal = m
   g_game.talkChannel(7, CANAL, m.texto)
+end)
+onTalk(function(nome, _, modo, texto, canal)
+  if nome ~= EU or type(texto) ~= "string" or not texto:find("^odin %u ") then return end
+  if modo == 7 and canal == CANAL then surdoN = 0 return end -- chegou no canal: esta valendo
+  if modo ~= 1 then return end -- so interessa a que saiu em voz alta
+  if not surdo then
+    surdo, surdoN = true, surdoN + 1
+    Pala.arquivo("amigos.txt", "a mensagem saiu em voz alta: o servidor me tirou do canal Party. Entrando de novo (" .. surdoN .. ")")
+    if surdoN <= 3 then pediuCanal = math.min(pediuCanal, now - 19500) end
+  end
+  local m = ultimaNoCanal
+  if m and m.texto == texto and not m.repetida and now - m.t < 30000 then m.repetida, m.ttl = true, now - m.t + 12000 table.insert(fila, 1, m) end
 end)
 -- tem alguem de outro computador na minha party? Sem ninguem, nao fala nada no canal
 local temEm, tem = -1e9, false

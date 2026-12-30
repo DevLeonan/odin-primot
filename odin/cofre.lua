@@ -377,6 +377,7 @@ macro(5000, function() -- quem guarda oferece aos chars dos outros PCs autorizad
 end)
 function Pala.cofrePedido() local a = ajuste() return a.pediu and a.para ~= a.pediu and a.pediu or nil end
 function Pala.cofreAceitar() local a = ajuste() if not a.pediu then return end a.para = a.pediu gravar(a) anota("boss coins deste PC vao para " .. a.para) Pala.cofreMarcar("aceitei") Pala.aviso("Boss coins deste PC vao para " .. a.para .. ".", "ok") end
+function Pala.cofreRecusar() local a = ajuste() a.recusei, a.pediu = a.pediu, nil gravar(a) end
 function Pala.cofreConfigurar(para, de) local a = ajuste() a.para, a.de = para, de gravar(a) anota("quem guarda: " .. tostring(para)) end -- ordem remota
 function Pala.cofreBotao() -- texto do botao do menu
   local p = Pala.cofrePedido()

@@ -683,6 +683,8 @@ local function passagem(L, nome)
 end
 
 local cedeuEm, travaPos, travaEm = -1e9, nil, 0
+local presoEm -- quem eu sigo nao passou no teleporte, e o lider ja passou
+local function jaFoi(s, nome, p) return s.pos.z ~= p.z or perto(s.pos, p) > 25 or passagem(s, nome) ~= nil end
 quemSigo = function()
   if not G.fila then return G.lider end
   -- fila indiana: cada um segue o da frente; se o da frente caiu, segue o lider
@@ -700,6 +702,14 @@ quemSigo = function()
     else travaPos = nil end
   end
   if now - cedeuEm < 5000 then return G.lider end
+  -- 30/12: o lider entrou no teleporte, o da frente (de outro PC) ficou esperando o aviso, e todos atras dele ficaram parados junto. Cada um passa por si
+  if antes ~= G.lider then
+    local a, l, p = vivo(antes), vivo(G.lider), pos()
+    if a and l and a.pos and l.pos and jaFoi(l, G.lider, p) and not jaFoi(a, antes, p) then
+      presoEm = presoEm or now
+      if now - presoEm > 800 then return G.lider end
+    else presoEm = nil end
+  end
   return antes
 end
 
