@@ -304,6 +304,7 @@ function Pala.questConfia() return false end
 function Pala.questTexto() end
 function Pala.questOuvir() end
 function Pala.redePorta() end
+function Pala.diarioOuvir() end
 function Pala.recompensaFalta() end -- recompensa.lua: o aparelho do templo, uma vez por dia
 function Pala.recompensaAnda() return false end
 function Pala.recompensaSegura() return false end

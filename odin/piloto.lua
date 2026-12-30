@@ -283,7 +283,7 @@ macro(1000, function()
 
   -- progride com o level: liberou hunt que nunca pisei, testa logo (uma a cada 15 min); as fortes demais de antes, uma por hora.
   -- O que um char mede vale para os outros: a nave so testa o que ninguem mediu ou o que era demais para um char sozinho
-  if cfg.autoCave and cfg.afk and cfg.testarHunts and not Pala.cacaAlvo() and not Pala.naveMC() and os.time() - cfg.testeEm > 900 then
+  if cfg.autoCave and cfg.afk and cfg.testarHunts and not cfg.modoTask and not Pala.cacaAlvo() and not Pala.naveMC() and os.time() - cfg.testeEm > 900 then
     local t = Pala.huntsParaTestar()[1]
     if t and Pala.huntNova(t.nome) then return Pala.testarHunts(1) end -- so a que o level acabou de liberar: o resto fica no botao TESTAR
   end
