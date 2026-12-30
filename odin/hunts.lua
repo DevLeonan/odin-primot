@@ -99,6 +99,19 @@ end
 local function quantos() return (grupo()) end
 -- reprovada por um grupo menor que o de agora: nao vale mais, merece outra chance
 local function eraMenor(tam) return quantos() > (tonumber(tam) or 2) end
+-- PERIGO TEM VALIDADE (30/12). No notebook 17 hunts estavam proibidas "ate o level 460 a 541" por mortes de quando a nave tinha 516; ela caiu para 430 e nada
+-- mais servia, nem Dragon e Cyclops. Agora vale 24 h, como a hunt que matou a nave toda, e nao vale para hunt com menos da metade do meu level
+if type(cfg.perigo) == "table" and not cfg.perigoV2 then
+  cfg.perigoV2 = true
+  for _, p in pairs(cfg.perigo) do if type(p) == "table" and not p.t then p.t = os.time() - 64800 end end -- as antigas, sem data: mais 6 h
+end
+local function perigoDe(nome)
+  local p = cfg.perigo[nome]
+  if type(p) ~= "table" then return end
+  if os.time() - (tonumber(p.t) or 0) > 86400 then cfg.perigo[nome] = nil return end
+  if p.n < 5 and POR[nome] and POR[nome][3] * 2 <= lvl() then return end
+  return p
+end
 -- level em que a hunt fica segura: o da tabela, corrigido pelo tanto de vida que ela tirou na medicao
 function Pala.levelDaHunt(nome)
   local h, m = POR[nome], cfg.medidas[nome]
@@ -106,7 +119,7 @@ function Pala.levelDaHunt(nome)
   local min = h[3]
   if m and (m.motivo == "MORREU" or m.motivo == "forte demais") then min = math.max(min, m.lvl + 50)
   elseif m and m.hpMin and m.lvl then min = math.max(min, math.min(m.lvl, min * 1.6, m.lvl * (100 - m.hpMin) / 75)) end
-  local p = cfg.perigo[nome]
+  local p = perigoDe(nome)
   if p and p.n >= 2 and not eraMenor(p.tam) then min = math.max(min, p.lvl + 25) end
   return math.floor(min)
 end
@@ -172,7 +185,7 @@ local function falhou(m) return m ~= nil and (m.motivo == "forte demais" or m.mo
 function Pala.podeHunt(nome)
   if fora(nome) or semBicho(nome) then return false end
   local nivel, f = forca()
-  local m, p = cfg.medidas[nome], cfg.perigo[nome]
+  local m, p = cfg.medidas[nome], perigoDe(nome)
   if p and not eraMenor(p.tam) and (p.n >= 2 or f < 1 and POR[nome][3] > nivel) and lvl() < p.lvl + 25 then return false end -- o desconto da nave nao vale para onde ela mesma ja morreu
   if falhou(m) and m.nave and not eraMenor(m.tam) then return f < 1 and lvl() >= m.lvl + 40 or f == 1 and nivel >= POR[nome][3] * 1.6 end -- a nave nao aguentou: so 40 levels acima
   local r, semDesconto = freio()
@@ -417,7 +430,7 @@ function Pala.huntPorque()
   local n, l, ok = {}, {}, 0
   for _, h in ipairs(HUNTS) do
     local nome = h[1]
-    local m, p = cfg.medidas[nome], cfg.perigo[nome]
+    local m, p = cfg.medidas[nome], perigoDe(nome)
     if Pala.podeHunt(nome) and cfg.rotas[nome] then ok = ok + 1 else
       local q = not cfg.rotas[nome] and "R" or fora(nome) and "F" or semBicho(nome) and "V" or p and not eraMenor(p.tam) and p.n >= 2 and lvl() < p.lvl + 25 and "P" or falhou(m) and m.nave and not eraMenor(m.tam) and "M" or "N"
       n[q] = (n[q] or 0) + 1
@@ -452,7 +465,7 @@ function Pala.melhorCave()
     if not h.cheia and not melhor then melhor = h end
   end
   -- a vida baixou muito nela e a conta passou a pedir mais level, mas ninguem morreu: continua. So morte (cheias, perigo) ou reset tiram
-  if not notaAtual and livre(a) and not fora(a) and not cfg.perigo[a] and lvl() >= (tonumber(cfg.huntNivel) or 0) * 0.8 and lvl() >= POR[a][3] * 0.6 then notaAtual = melhor and melhor.pontos or 1 end
+  if not notaAtual and livre(a) and not fora(a) and not perigoDe(a) and lvl() >= (tonumber(cfg.huntNivel) or 0) * 0.8 and lvl() >= POR[a][3] * 0.6 then notaAtual = melhor and melhor.pontos or 1 end
   local para = a
   -- a hunt de onde saiu por morte ou por estar cheia: liberou e e a melhor, volta mesmo com vantagem pequena
   local voltar = melhor and cfg.huntDeixada == melhor.nome and melhor.nome ~= a
@@ -692,6 +705,6 @@ function Pala.huntMatou(pk)
   if type(cfg.mortesBicho) ~= "table" then cfg.mortesBicho = {} end
   table.insert(cfg.mortesBicho, os.time())
   while #cfg.mortesBicho > 40 do table.remove(cfg.mortesBicho, 1) end
-  p.tam = Pala.grupoNave and (Pala.grupoNave()) or 1
+  p.tam, p.t = Pala.grupoNave and (Pala.grupoNave()) or 1, os.time()
   cfg.perigo[nome] = p
 end

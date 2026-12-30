@@ -1,6 +1,6 @@
 -- DIARIO A DISTANCIA (30/12): o dono tem chars em mais de um computador, e so um deles pode ser olhado de perto. O char que guarda as boss coins deste PC
 -- (nave/cofre.json, aceito pelo dono no menu) pode pedir as ultimas linhas do diario daqui, por mensagem privada. So leitura, e so estes arquivos
-local PODE = { piloto = true, task = true, afk_log = true, cofre = true, quest = true, hunt = true }
+local PODE = { piloto = true, task = true, afk_log = true, cofre = true, quest = true, hunt = true, mortes = true, potar = true, bless = true, stamina = true }
 local BASE = "/bot/" .. modules.game_bot.contentsPanel.config:getCurrentOption().text .. "/nave/"
 local pediEm, respondiEm = {}, -1e9
 local function dono(nome)
