@@ -30,7 +30,7 @@ function Pala.diarioOuvir(nome, s)
     if not PODE[arq] or not dono(nome) or now - respondiEm < 20000 then return end
     respondiEm = now
     local l = {}
-    if arq == "hunt" then l[1] = resumo() else
+    if arq == "hunt" then l[1] = resumo() local ok, p = pcall(Pala.huntPorque) l[2] = tostring(p) else
       local ok, t = pcall(function() return g_resources.readFileContents(OdinPasta .. "/" .. arq .. ".txt") end)
       for x in (ok and type(t) == "string" and t:sub(-6000) or ""):gmatch("[^\r\n]+") do l[#l + 1] = x end
     end

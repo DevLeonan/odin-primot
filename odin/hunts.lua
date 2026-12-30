@@ -394,16 +394,39 @@ function Pala.huntEscolhida() cfg.huntDesde = os.time() cfg.huntLivre, cfg.huntN
 local guardada, quando = nil, 0
 function Pala.huntEsquecer() guardada = nil end
 -- tudo que eu queria esta bloqueado: a mais forte que ainda e facil para mim, nunca a que acabou de me matar
+-- 30/12, notebook: sem nenhuma hunt aprovada, a reserva era sempre "a melhor que NAO e a de agora": behemoth, hydra, behemoth, hydra... uma troca a cada 35 s.
+-- A de agora entra na conta: se ela e a melhor reserva, fica nela
 function Pala.huntReserva(a)
   local m, topo = nil, nil
+  local ult = type(cfg.huntReservaEm) == "table" and cfg.huntReservaEm or nil
+  if ult and ult.nome == a and os.time() - (tonumber(ult.t) or 0) < 2700 and livre(a) and not fora(a) and not semBicho(a) then return a end -- escolhida ha pouco: 45 min nela
   for _, h in ipairs(HUNTS) do
     local nome, min = h[1], h[3]
-    if nome ~= a and cfg.rotas[nome] and not semBicho(nome) and not Pala.huntDeOutroMeu(nome) then
+    if (nome ~= a or livre(a) and not Pala.huntMatando(a)) and cfg.rotas[nome] and not semBicho(nome) and not Pala.huntDeOutroMeu(nome) then
       local nota = fora(nome) and 5e4 - min or livre(nome) and (min <= lvl() * (freio()) * 0.7 and 1e6 + min or 5e5 - min) or 1e5 - min
       if not topo or nota > topo then m, topo = nome, nota end
     end
   end
+  if m then cfg.huntReservaEm = { nome = m, t = os.time() } end
   return m
+end
+-- por que cada hunt esta fora da lista (diario.lua): R sem rota, F barrada, V vazia, P matou a nave ha pouco, M medida como forte demais, N level
+function Pala.huntPorque()
+  local nivel, f = forca()
+  local r, sem = freio()
+  local n, l, ok = {}, {}, 0
+  for _, h in ipairs(HUNTS) do
+    local nome = h[1]
+    local m, p = cfg.medidas[nome], cfg.perigo[nome]
+    if Pala.podeHunt(nome) and cfg.rotas[nome] then ok = ok + 1 else
+      local q = not cfg.rotas[nome] and "R" or fora(nome) and "F" or semBicho(nome) and "V" or p and not eraMenor(p.tam) and p.n >= 2 and lvl() < p.lvl + 25 and "P" or falhou(m) and m.nave and not eraMenor(m.tam) and "M" or "N"
+      n[q] = (n[q] or 0) + 1
+      if h[3] <= 300 and #l < 9 then l[#l + 1] = nome:sub(1, 9) .. q .. (q == "N" and Pala.levelDaHunt(nome) or q == "P" and p.lvl or "") end
+    end
+  end
+  local s = "nivel " .. math.floor(nivel) .. " f" .. math.floor(f * 100) .. " freio" .. r .. " mortes" .. mortesDeBicho() .. " ok" .. ok
+  for k, v in pairs(n) do s = s .. " " .. k .. v end
+  return s .. "; " .. table.concat(l, " ")
 end
 -- hunt fixada por voce tambem nao vira armadilha: 3 mortes para bicho na ultima hora e ela sai
 function Pala.huntMatando(nome) return nome ~= nil and cfg.insistir ~= nome and (cfg.cheias[nome] or 0) > os.time() and mortesDeBicho() >= 3 end
