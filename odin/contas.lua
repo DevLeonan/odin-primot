@@ -103,7 +103,6 @@ macro(500, function()
     if c:isPlayer() and not c:isLocalPlayer() and Pala.deveConta(c:getName()) and not Pala.ignorado(c:getName()) and now - (avisei[c:getName()] or -1e9) > 120000 then
       avisei[c:getName()] = now
       Pala.aviso(c:getName() .. " nos matou hoje e esta aqui" .. (Pala.comCaveira(c) and ", COM CAVEIRA!" or "."), "perigo")
-      playSound("/sounds/Player_Attack.ogg")
     end
   end
 end)

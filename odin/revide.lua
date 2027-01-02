@@ -651,7 +651,6 @@ macro(100, function()
       cacava = CaveBot.isOn() or cacava and cfg.querCacar
       Pala.arquivo("revide.txt", "SOCORRO a " .. s.nome .. ": " .. nome .. " bateu nele a " .. getDistanceBetween(pos(), s.pos) .. " sqm de mim, indo")
       Pala.aviso("SOCORRO: " .. nome .. " bateu em " .. s.nome .. "!", "perigo")
-      playSound("/sounds/Player_Attack.ogg")
     end
     if c and c:getHealthPercent() <= 0 then desiste[foco], divida[foco] = now + 5000, nil return largar("morreu") end
     if c and c:getPosition() and c:getPosition().z == posz() then desiste[foco] = now + 1000 return largar("ficou sem caveira") end -- na hora: seguir batendo daria red
@@ -670,7 +669,6 @@ macro(100, function()
     cacava = CaveBot.isOn() or cacava and cfg.querCacar
     Pala.arquivo("revide.txt", "REVIDE em " .. nome .. ", caveira " .. (CAVEIRA[c:getSkull()] or "nenhuma") .. ", em " .. posx() .. "," .. posy() .. "," .. posz())
     Pala.aviso("REVIDE: todos em " .. nome .. "!", "perigo")
-    playSound("/sounds/Player_Attack.ogg")
   end
   vistoEm, semPista, procurou = now, false, nil
   if cfg.revideMatar then divida[nome] = now + 900000 end

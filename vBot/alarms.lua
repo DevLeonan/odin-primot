@@ -102,7 +102,6 @@ addAlarm("flashClient", "Flash Client", true, 1, 2)
 addAlarm("damageTaken", "Damage Taken", false, 1, 1)
 addAlarm("lowHealth", "Low Health", 20, 2, 1)
 addAlarm("lowMana", "Low Mana", 20, 2, 1)
-addAlarm("playerAttack", "Player Attack", false, 1, 1)
 
 UI.Separator(window.list)
 
@@ -199,9 +198,6 @@ macro(100, function()
       end
 
       if spec:isPlayer() then 
-        if spec:isTimedSquareVisible() and config.playerAttack.enabled then
-          return alarm("/sounds/Player_Attack.ogg", "Player Attack!")
-        end
         if config.playerDetected.enabled then
           return alarm("/sounds/Player_Detected.ogg", "Player Detected!")
         end

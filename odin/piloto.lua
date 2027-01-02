@@ -403,6 +403,7 @@ function Pala.quemMeMatou()
 end
 Pala.agressores = {} -- nome -> ultima vez que me atacou
 local avisados, ultimoSom = {}, 0
+pcall(function() local c = getSoundChannel() if c then c:stop(0) end end) -- 02/01, pedido do dono: o som "Player Attack" saiu do bot inteiro. Fica so o aviso na tela. Ao carregar, cala o que estiver tocando
 macro(500, function()
   if isInPz() then return end
   for _, c in ipairs(getSpectators(false)) do
@@ -416,7 +417,6 @@ macro(500, function()
         Pala.agressores[nome] = now
         if cfg.pkAlarme and now - ultimoSom > 8000 then
           ultimoSom = now
-          playSound("/sounds/Player_Attack.ogg")
           g_window.flash()
           Pala.aviso("ATACADO por " .. nome .. "!", "perigo")
         end

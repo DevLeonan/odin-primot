@@ -218,7 +218,6 @@ local function comecar(nome, teste)
   leituras, descartadas, indoPara, exivaEm, offline, pontos, filaPontos = {}, {}, nil, -1e9, nil, {}, nil
   mudar("ler", "procurando com exiva")
   Pala.aviso("CACANDO " .. nome:upper() .. "!", "perigo")
-  playSound("/sounds/Player_Attack.ogg")
 end
 -- O QUE FAZER DEPOIS DA CACA. Antes era um agendamento de uma vez so: se a briga ainda estivesse rolando naquele instante, ele desistia e o char
 -- ficava parado para sempre (26/12 18:52). Agora fica guardado e acontece assim que a briga acabar
